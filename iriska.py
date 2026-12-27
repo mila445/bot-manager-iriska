@@ -1,4 +1,8 @@
 """Ириска — модерация Telegram и отдельный журнал."""
+import queue
+import threading
+import urllib.error
+from collections import deque
 import json
 import os
 import re
@@ -23,6 +27,21 @@ class Failure(Exception):
 
 
 def telegram(method, **params):
+    for attempt in range(3):
+        try:
+            return request(method, **params)
+        except urllib.error.HTTPError as exc:
+            with exc:
+                if exc.code != 429 or attempt == 2:
+                    raise Failure(method) from None
+                try:
+                    delay = int(json.load(exc)["parameters"]["retry_after"])
+                except (OSError, ValueError, KeyError, TypeError):
+                    raise Failure(method) from None
+            time.sleep(max(1, delay))
+
+
+def request(method, **params):
     url = "https://api.telegram.org/bot" + os.environ["BOT_TOKEN"] + "/" + method
     req = urllib.request.Request(url, json.dumps(params).encode(),
                                  {"Content-Type": "application/json"})
@@ -31,6 +50,8 @@ def telegram(method, **params):
             data = json.load(response)
         if data.get("ok"):
             return data["result"]
+    except urllib.error.HTTPError:
+        raise
     except (OSError, ValueError):
         pass
     raise Failure(method)
@@ -91,6 +112,10 @@ class Bot:
         return (info["type"] in ("group", "supergroup") and not info.get("username")
                 and self.member(dest, owner)["status"] == "creator")
 
+    def conflict(self, chat, dest):
+        return self.db.execute("SELECT 1 FROM links WHERE chat=? OR dest IN (?,?)",
+                               (dest, dest, chat)).fetchone()
+
     def handle(self, msg):
         raw = msg.get("text", "").strip()
         actor = msg.get("from")
@@ -120,12 +145,19 @@ class Bot:
             dest = int(bind[1])
             if msg["chat"]["type"] != "supergroup" or not self.valid(chat, dest, uid):
                 return self.send(chat, "Нужны основная супергруппа и отдельный закрытый журнал с тем же владельцем.")
-            if self.db.execute("SELECT 1 FROM links WHERE chat=? OR dest=?", (dest, dest)).fetchone() or self.db.execute(
-                    "SELECT 1 FROM links WHERE dest=?", (chat,)).fetchone():
+            # Reserve atomically after notifying the destination, never replace a rival link.
+            if self.conflict(chat, dest):
                 return self.send(chat, "Группа уже используется. Проверьте привязку.")
-            self.send(dest, f"🍬 Журнал подключён к группе {chat}.")
-            self.db.execute("INSERT OR REPLACE INTO links VALUES(?,?,?)", (chat, dest, uid))
-            self.db.commit()
+            self.send(dest, f"🍬 Запрос подключения журнала группы {chat}.")
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                busy = self.conflict(chat, dest)
+                if not busy:
+                    self.db.execute("INSERT INTO links VALUES(?,?,?) ON CONFLICT(chat) "
+                                    "DO UPDATE SET dest=excluded.dest, owner=excluded.owner",
+                                    (chat, dest, uid))
+            if busy:
+                return self.send(chat, "Группа уже используется. Проверьте привязку.")
             return self.send(chat, "Журнал подключён.")
         try:
             action = parse(text)
@@ -208,29 +240,136 @@ class Bot:
             stage("готово")
 
 
+def candidate(msg):
+    raw = msg.get("text", "").strip().lower()
+    if raw in ("ириска помощь", "!помощь", "ириска"):
+        return True
+    words = re.sub(r"^(?:ириска\s+|!)", "", raw).split(maxsplit=1)
+    return bool(words and words[0] in (
+        "номер", "журнал", "отключить", "мут", "бан", "варн", "предупреждение"))
+
+
+class Dispatcher:
+    """One polling producer, bounded FIFO per chat, shared worker pool."""
+
+    def __init__(self, path, api=telegram, workers=48, capacity=4096):
+        self.db = sqlite3.connect(path, timeout=30)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        Bot(self.db, api)
+        self.db.execute("CREATE TABLE IF NOT EXISTS inbox(uid INTEGER PRIMARY KEY, body TEXT)")
+        self.ready = queue.Queue()
+        self.slots = threading.BoundedSemaphore(capacity)
+        self.lock = threading.Lock()
+        self.pending = {}
+        self.failed = threading.Event()
+        self.threads = [threading.Thread(target=self.run, args=(path, api), daemon=True)
+                        for _ in range(workers)]
+        for thread in self.threads:
+            thread.start()
+        for uid, body in self.db.execute("SELECT uid,body FROM inbox ORDER BY uid"):
+            self.enqueue(uid, json.loads(body))
+
+    def submit(self, updates):
+        # The polling offset can advance only after the batch is durable.
+        batch = []
+        with self.db:
+            for item in updates:
+                msg = item.get("message", {})
+                if "chat" not in msg or not candidate(msg):
+                    continue
+                uid = item["update_id"]
+                if self.db.execute("INSERT OR IGNORE INTO inbox VALUES(?,?)",
+                                   (uid, json.dumps(msg, ensure_ascii=False))).rowcount:
+                    batch.append((uid, msg))
+        for uid, msg in batch:
+            self.enqueue(uid, msg)
+        self.check()
+
+    def check(self):
+        if self.failed.is_set():
+            raise RuntimeError("Worker stopped. Restart to recover inbox.")
+
+    def enqueue(self, uid, msg):
+        while not self.slots.acquire(timeout=1):
+            self.check()
+        chat = msg["chat"]["id"]
+        with self.lock:
+            items = self.pending.setdefault(chat, deque())
+            items.append((uid, msg))
+            if len(items) == 1:
+                self.ready.put(chat)
+
+    def run(self, path, api):
+        db = sqlite3.connect(path, timeout=30)
+        try:
+            bot = Bot(db, api)
+            while True:
+                chat = self.ready.get()
+                if chat is None:
+                    return
+                with self.lock:
+                    uid, msg = self.pending[chat][0]
+                try:
+                    bot.handle(msg)
+                except Failure as exc:
+                    print("Ошибка Telegram:", exc, flush=True)
+                    try:
+                        bot.send(chat, "Ошибка Telegram. Проверьте журнал перед повтором.")
+                    except Failure:
+                        pass
+                with db:
+                    db.execute("DELETE FROM inbox WHERE uid=?", (uid,))
+                with self.lock:
+                    items = self.pending[chat]
+                    items.popleft()
+                    if items:
+                        self.ready.put(chat)
+                    else:
+                        del self.pending[chat]
+                self.slots.release()
+                self.ready.task_done()
+        except Exception:
+            self.failed.set()
+            raise
+        finally:
+            db.close()
+
+    def close(self):
+        while True:
+            self.check()
+            with self.lock:
+                if not self.pending:
+                    break
+            time.sleep(.01)
+        for thread in self.threads:
+            self.ready.put(None)
+        for thread in self.threads:
+            thread.join()
+        self.db.close()
+
+
 def main():
     if not os.getenv("BOT_TOKEN"):
         raise SystemExit("Задайте BOT_TOKEN.")
-    bot = Bot(sqlite3.connect(os.getenv("IRISKA_DB", "iriska.sqlite3")))
+    workers = int(os.getenv("IRISKA_WORKERS", "48"))
+    if not 1 <= workers <= 128:
+        raise SystemExit("IRISKA_WORKERS: 1..128")
+    pool = Dispatcher(os.getenv("IRISKA_DB", "iriska.sqlite3"), workers=workers)
     offset = 0
-    while True:
-        try:
-            updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message"])
-        except Failure:
-            print("Не удалось получить события Telegram.", flush=True)
-            time.sleep(5)
-            continue
-        for update in updates:
-            msg = update.get("message", {})
+    try:
+        while True:
+            pool.check()
             try:
-                bot.handle(msg)
-            except Failure as exc:
-                print("Ошибка Telegram:", exc, flush=True)
-                try:
-                    bot.send(msg["chat"]["id"], "Ошибка Telegram. Проверьте журнал перед повтором.")
-                except Failure:
-                    pass
-            offset = update["update_id"] + 1
+                updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message"])
+            except Failure:
+                print("Не удалось получить события Telegram.", flush=True)
+                time.sleep(5)
+                continue
+            if updates:
+                pool.submit(updates)
+                offset = updates[-1]["update_id"] + 1
+    finally:
+        pool.close()
 
 
 if __name__ == "__main__":
