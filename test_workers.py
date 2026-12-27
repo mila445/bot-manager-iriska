@@ -44,3 +44,18 @@ class Workers(unittest.TestCase):
         request.side_effect = [err, True]
         self.assertTrue(telegram("sendMessage"))
         sleep.assert_called_once_with(3)
+
+    def test_expiring_mute(self):
+        from iriska import Failure, request
+        with self.assertRaises(Failure):
+            request("restrictChatMember", until_date=1)
+
+    @patch("iriska.time.monotonic", return_value=10)
+    @patch("iriska.time.sleep")
+    def test_spacing(self, sleep, clock):
+        from iriska import SendGate
+        gate = SendGate(20)
+        gate.wait()
+        sleep.assert_not_called()
+        gate.wait()
+        self.assertAlmostEqual(sleep.call_args.args[0], .05)

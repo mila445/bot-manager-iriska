@@ -4,15 +4,18 @@ import sqlite3
 import tempfile
 import threading
 import time
-from iriska import Bot, Dispatcher
+from iriska import Bot, Dispatcher, SendGate
 
 
-def burst(n=2000, delay=.05, workers=48):
+def burst(n=2000, delay=.05, workers=48, rate=None):
+    gate = SendGate(rate) if rate else None
     lock = threading.Lock()
     calls = collections.Counter()
     order = collections.defaultdict(list)
 
     def api(method, **params):
+        if gate and method in ("sendMessage", "forwardMessage"):
+            gate.wait()
         time.sleep(delay)
         with lock:
             calls[method] += 1
@@ -58,8 +61,9 @@ def burst(n=2000, delay=.05, workers=48):
         assert db.execute("SELECT count(*) FROM cases WHERE stage='готово' AND report IS NOT NULL").fetchone()[0] == 2*n
         assert db.execute("SELECT count(*) FROM inbox").fetchone()[0] == 0
         db.close()
-        print(n, workers, delay, elapsed, 2*n/elapsed, calls, flush=True)
+        print(n, workers, delay, rate, elapsed, 2*n/elapsed, calls, flush=True)
 
 
 if __name__ == "__main__":
     burst()
+    burst(80, rate=24)

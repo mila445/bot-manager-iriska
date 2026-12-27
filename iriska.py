@@ -41,7 +41,30 @@ def telegram(method, **params):
             time.sleep(max(1, delay))
 
 
+class SendGate:
+    """Space outgoing messages across all worker threads."""
+    def __init__(self, rate=24):
+        self.interval = 1 / rate
+        self.next_send = 0
+        self.lock = threading.Lock()
+
+    def wait(self):
+        with self.lock:
+            remaining = self.next_send - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            self.next_send = time.monotonic() + self.interval
+
+
+outgoing = SendGate()
+
+
 def request(method, **params):
+    if method in ("sendMessage", "forwardMessage"):
+        outgoing.wait()
+    if method == "restrictChatMember" and params["until_date"] < time.time() + 40:
+        # A short remaining duration may be interpreted as permanent after a retry.
+        raise Failure(method)
     url = "https://api.telegram.org/bot" + os.environ["BOT_TOKEN"] + "/" + method
     req = urllib.request.Request(url, json.dumps(params).encode(),
                                  {"Content-Type": "application/json"})
@@ -287,7 +310,7 @@ class Dispatcher:
 
     def check(self):
         if self.failed.is_set():
-            raise RuntimeError("Worker stopped. Restart to recover inbox.")
+            raise RuntimeError("Обработчик остановлен. Перезапустите Ириску для восстановления очереди.")
 
     def enqueue(self, uid, msg):
         while not self.slots.acquire(timeout=1):
