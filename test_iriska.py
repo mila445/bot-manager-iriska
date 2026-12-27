@@ -76,6 +76,69 @@ class TestBot(unittest.TestCase):
 
     def test_duration(self):
         self.assertEqual(parse("мут 5м флуд")[1], 300)
-        for cmd in ("мут 0 минут флуд", "мут 366 дней флуд", "мут 2 часа", "бан"):
+        for cmd in ("мут 0 минут флуд", "мут 366 дней флуд", "мут 2xyz", "бан"):
             with self.assertRaises(ValueError):
                 parse(cmd)
+
+    def test_short_mute(self):
+        for cmd, seconds in [("Мут 24",1440), ("мут 2ч",7200), ("мут 2 часа",7200),
+                             ("мут 1д",86400), ("мут 24 флуд",1440)]:
+            self.assertEqual(parse(cmd)[1],seconds)
+        self.bot.handle(dict(self.msg,text="мут 24"))
+        self.assertIn("24 мин",self.calls[2][1]["text"])
+
+    def test_staff(self):
+        from iriska import candidate
+        self.assertTrue(candidate({"text":"Кто админ?"}))
+        original = self.api
+        def api(method, **kw):
+            if method == "getChatAdministrators":
+                return [{"status":"creator","user":{"username":"owner"}},
+                        {"status":"administrator","is_anonymous":True,"user":{"username":"hidden"}}]
+            return original(method,**kw)
+        self.bot.api = api
+        self.bot.handle(dict(self.msg,text="Кто админ?"))
+        result = self.calls[-1][1]["text"]
+        self.assertIn("@owner",result)
+        self.assertNotIn("hidden",result)
+
+    def test_language(self):
+        for text in ["Язык английский","Помощь","Мут 24","/mute 24"]:
+            self.bot.handle(dict(self.msg,text=text))
+        self.assertIn("/staff",self.calls[0][1]["text"])
+        self.assertIn("24 min",self.calls[3][1]["text"])
+        self.bot.handle(dict(self.msg,text="/lang ru"))
+        self.assertNotIn("/",self.calls[-1][1]["text"])
+        self.assertIn("Кто админ",self.calls[-1][1]["text"])
+
+    def test_warnings(self):
+        for mid, text in enumerate(["варн","варны","снять варн","варны"],20):
+            self.bot.handle(dict(self.msg,text=text,message_id=mid))
+            if text=="варны":
+                self.assertIn("Варны: "+str(int(mid==21)),self.calls[-1][1]["text"])
+
+    def test_reverse(self):
+        for mid, (cmd, status, method) in enumerate([
+                ("размут","restricted","restrictChatMember"),
+                ("Разбан 2","kicked","unbanChatMember")],30):
+            self.calls.clear()
+            def api(name, **kw):
+                if name=="getChatMember" and kw["user_id"]==2:
+                    return {"status":status,"can_send_messages":False,"user":self.msg["reply_to_message"]["from"]}
+                if name=="getChat":
+                    return {"type":"supergroup","permissions":{"can_send_messages":True}}
+                return self.api(name,**kw)
+            self.bot.api=api
+            self.bot.handle(dict(self.msg,text=cmd,message_id=mid))
+            self.assertEqual(self.methods(),[method,"sendMessage","sendMessage"])
+            self.assertTrue(self.calls[0][1].get("only_if_banned",True))
+
+    def test_kick(self):
+        self.bot.handle(dict(self.msg,text="Кик"))
+        self.assertEqual(self.calls[1][0],"unbanChatMember")
+        self.assertFalse(self.calls[1][1]["only_if_banned"])
+
+    def test_non_commands(self):
+        from iriska import candidate
+        for text in ["кик?", "всем привет", "кто админ сейчас", "разбан всех"]:
+            self.assertFalse(candidate({"text":text}))
