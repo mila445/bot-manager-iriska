@@ -28,3 +28,19 @@ live('пред виден в профиле только у своего',async 
  await f.send('Кто я',8,{from:{id:8,is_bot:false,first_name:'Петя'}});await settle(f)
  assert.match(f.last().text,/Петя/);assert.doesNotMatch(f.last().text,/\/\s*3/)
 })
+live('счёт за всё время: сообщения через сутки и перезапуск, без топа',async f=>{
+ setup(f);f.handle=photos(0);f.config({ranks:{}})
+ for(let i=0;i<5;i++){await f.send('сообщение '+i,7,who);await f.tick(20)}
+ await f.tick(86400);f.reset()
+ for(let i=0;i<2;i++){await f.send('ещё '+i,7,who);await f.tick(20)}
+ await f.send('Кто я',7,who);await settle(f)
+ assert.match(f.last().text,/Сообщений\D{0,12}7\b/)
+})
+live('счёт наказаний не уменьшается от снятия',async f=>{
+ setup(f);f.handle=photos(0);f.config({ranks:{}})
+ const bad=()=>({reply_to_message:f.msg('плохо',7,who)})
+ await f.send('Пред флуд',1,bad());await settle(f);await f.send('Снять пред',1,bad());await settle(f)
+ await f.send('Мут 5 флуд',1,bad());await settle(f)
+ await f.send('Кто я',7,who);await settle(f)
+ assert.match(f.last().text,/преды 1\b/i);assert.match(f.last().text,/муты 1\b/i);assert.doesNotMatch(f.last().text,/1\s*\/\s*3/)
+})
