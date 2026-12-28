@@ -61,3 +61,9 @@ live('полоска в профиле остывает, если человек
  await f.tick(40*86400);await f.send('Кто я',7,who);await settle(f);const cold=cells()
  assert.ok(hot>=7&&mid<hot&&cold<mid&&cold<=1,[hot,mid,cold].join())
 })
+live('сколько времени в чате: словами',async()=>{
+ const {span}=await import('./activity.mjs')
+ const d=s=>Date.parse(s+'Z'),from=d('2026-01-10T10:00')
+ for(const [to,x] of [['2026-01-10T10:05','5 минут'],['2026-01-10T13:20','3 часа 20 минут'],['2026-01-12T15:00','2 дня 5 часов'],['2026-02-22T10:00','1 месяц 12 дней'],['2027-01-10T10:00','1 год'],['2027-03-10T10:00','1 год 2 месяца'],['2037-05-10T10:00','11 лет']])
+   assert.equal(span(from,d(to),'ru'),x)
+})
