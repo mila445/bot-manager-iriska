@@ -1,0 +1,9 @@
+{
+  "name": "iriska-05",
+  "main": "cloud/worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": { "bindings": [{ "name": "BOT", "class_name": "Iriska" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Iriska"] }],
+  "ai": {"binding":"AI"},
+  "vars": {"CHAT_COUNT":"2","BILLING":"0"}
+}

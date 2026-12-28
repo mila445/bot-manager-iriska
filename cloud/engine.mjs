@@ -1,0 +1,277 @@
+import {parse,norm,detect} from './rules.mjs'
+import {context,suspect,reserve,parseAI} from './ai.mjs'
+import {execute} from './actions.mjs'
+const short=['help','settings','staff','me','plan','language','rp']
+const now=()=>Math.floor(Date.now()/1000)
+const day=()=>Math.floor(now()/86400)
+const key=id=>'chat:'+id
+function message(u){
+ const q=u.callback_query,c=u.chat_member
+ if(q)return q.message?.chat&&q.message.date?{chat:q.message.chat,from:q.from,message_id:q.message.message_id,message_thread_id:q.message.message_thread_id,query:q.id,data:q.data,date:now()}:null
+ if(c){
+   const present=x=>['member','administrator','creator'].includes(x.status)||x.status==='restricted'&&x.is_member
+   if(present(c.old_chat_member)||!present(c.new_chat_member)||c.new_chat_member.user.is_bot)return
+   return {chat:c.chat,from:c.from,new_chat_members:[c.new_chat_member.user],date:c.date,message_id:-u.update_id}
+ }
+ return u.message
+}
+export class Engine {
+ constructor(storage,env,tg,pace=true){
+   this.pace=pace
+   this.sent=[]
+   this.storage=storage;this.env=env;this.tg=tg
+   this.busy=new Set();this.memory=new Map();this.windows=new Map()
+   this.sql=storage.sql
+   for(const query of [
+     'CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY,v TEXT) WITHOUT ROWID',
+     'CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,due INTEGER,body TEXT)',
+     'CREATE TABLE IF NOT EXISTS done(id INTEGER PRIMARY KEY,stamp INTEGER)',
+     'CREATE TABLE IF NOT EXISTS receipts(charge TEXT PRIMARY KEY,v TEXT) WITHOUT ROWID'
+   ])this.sql.exec(query)
+   this.stats=this.get('day',{})
+   // Recover small counters together with a protection window after eviction.
+   const saved=this.exec("SELECT v FROM state WHERE k LIKE 'window:%' ORDER BY json_extract(v,'$.meter.do') DESC LIMIT 1")[0]
+   const meter=saved&&JSON.parse(saved.v).meter
+   if(meter?.day===day()&&(this.stats.day!==day()||meter.do>this.stats.do))Object.assign(this.stats,meter)
+ }
+ exec(q,...args){
+   const c=this.sql.exec(q,...args),rows=[...c]
+   if(this.stats){this.stats.read+=c.rowsRead||0;this.stats.write+=c.rowsWritten||0}
+   return rows
+ }
+ get(k,d=null){const row=this.exec('SELECT v FROM state WHERE k=?',k)[0];return row?JSON.parse(row.v):d}
+ set(k,v){this.exec('INSERT INTO state VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',k,JSON.stringify(v))}
+ del(k){this.exec('DELETE FROM state WHERE k=?',k)}
+ cfg(c){return this.get(key(c),{})}
+ save(c,data){this.set(key(c),data)}
+ limit(w,k,seconds,n=1){
+   const a=(w.rates[k]||[]).filter(t=>now()-t<seconds)
+   if(a.length>=n)return false
+   w.rates[k]=[...a,now()];return true
+ }
+ // Apply Telegram output limits before the side effect, never sleep in the DO.
+ gate(chat){
+   if(!this.pace)return
+   const time=Date.now(),k='sent:'+chat
+   const recent=this.get(k,[]).filter(t=>time-t<60000)
+   this.sent=this.sent.filter(t=>time-t<1000)
+   const wait=Math.max((recent.at(-1)||0)+1000,chat<0&&recent.length>=20?recent[0]+60000:0,
+       this.sent.length>=25?this.sent[0]+1000:0)-time
+   if(wait>0)throw {retry:Math.ceil(wait/1000)}
+   this.sent.push(time);this.set(k,[...recent,time])
+ }
+ async schedule(at){
+   const current=await this.storage.getAlarm()
+   if(!current||current>at*1000){this.stats.write++;await this.storage.setAlarm(at*1000)}
+ }
+ persist(j,delay=30){
+   this.exec('INSERT INTO jobs VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET due=excluded.due,body=excluded.body',j.id,now()+delay,JSON.stringify(j))
+ }
+ async run(x){
+   const start=Date.now()
+   if(this.stats.day!==day()){
+     this.stats={day:day(),worker:0,do:0,read:0,write:0,gb:0,notices:{}}
+     this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
+     this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now())
+   }
+   this.stats.do++
+   try{
+     if(x.finish!==undefined){
+       const row=this.exec('SELECT body FROM jobs WHERE id=?',x.finish)[0]
+       if(!row)return
+       const job=JSON.parse(row.body)
+       if(!job.waiting)return
+       job.result=parseAI(job.waiting,x.result);delete job.waiting
+       this.persist(job)
+       return await this.work(job)
+     }
+     if(!x.update)return
+     this.stats.worker++
+     return await this.accept(x.update)
+   }finally{
+     this.stats.gb+=(Date.now()-start)*.000128
+     if(this.env.OWNER_ID)await this.notify()
+     if(!this.windows.size||this.stats.do%100===1||x.finish!==undefined)this.set('day',this.stats)
+   }
+ }
+ async notify(){
+   const s=this.stats
+   const levels={Worker:s.worker/100000,DO:s.do/100000,SQL:s.write/100000,Reads:s.read/5000000,
+     'GB-s':s.gb/13000,AI:((s.mod||0)+(s.talk||0))/10000}
+   const notices=[]
+   s.notices??={}
+   for(const [k,v] of Object.entries(levels))for(const pct of [70,90]){
+     if(v>=pct/100&&!s.notices[k+pct]){
+       s.notices[k+pct]=true;notices.push(k+' '+pct+'%')
+     }
+   }
+   if(notices.length){
+     this.set('day',s)
+     await this.start({id:-1-s.day*100-Object.keys(s.notices).length,notice:notices.join(', ')})
+   }
+ }
+ async accept(u){
+   const id=u.update_id,m=message(u),q=u.pre_checkout_query
+   if(this.exec('SELECT id FROM done WHERE id=? UNION ALL SELECT id FROM jobs WHERE id=?',id,id).length)return
+   if(q)return this.start({id,checkout:q})
+   if(!m?.chat)return
+   if(m.query&&typeof m.data!=='string')return
+   const chat=m.chat.id,uid=m.from?.id,ts=now(),t=m.text||m.caption||''
+   if(m.successful_payment||m.refunded_payment||m.migrate_to_chat_id)return this.start({id,m})
+   if(ts-m.date>300||(!m.sender_chat&&m.from?.is_bot&&!m.new_chat_members)||m.is_automatic_forward||
+     (m.sender_chat&&m.sender_chat.type!=='channel'))return
+   const cfg=this.cfg(chat),w=this.windows.get(chat)||this.get('window:'+chat,{rates:{},seen:[],fresh:{},quiet:{}})
+   if(w.seen.includes(id))return
+   w.seen.push(id);if(w.seen.length>512)w.seen.shift()
+   if(this.windows.size>=256&&!this.windows.has(chat))this.windows.delete(this.windows.keys().next().value)
+   this.windows.set(chat,w)
+   const save=()=>{
+     w.meter=Object.fromEntries(['worker','do','read','write','day','gb'].map(k=>[k,this.stats[k]]))
+     this.set('window:'+chat,w)
+   }
+   const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
+   if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
+   const query=m.query,cmd=!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   if(cfg.ai===undefined&&this.env.AI)cfg.ai='review'
+   if(chat<0&&this.env.BILLING==='1'&&this.env.SUPPORT&&cfg.dest&&!cfg.free&&cfg.trial==null){
+     cfg.trial=ts+172800;this.save(chat,cfg)
+     await this.remind(chat,cfg)
+   }
+   const plan=chat>0||cfg.free||this.env.BILLING!=='1'||!this.env.SUPPORT||Math.max(cfg.end||0,cfg.trial||0)>ts
+   if(query&&!plan&&!/^(review:|locale:|c:)/.test(m.data))return
+   if(query)return this.start({id,m,cmd:{cmd:'callback'}})
+   if(!plan&&!['plan','link','id','unlink','help','settings','language','locale','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
+   if(cmd?.cmd==='ignore')return
+   if(m.sticker&&chat>0&&String(uid)===String(this.env.OWNER_ID)&&!m.forward_origin)return this.start({id,m})
+   if(cmd?.cmd==='grant'&&String(uid)!==String(this.env.OWNER_ID))return
+   const active=chat<0&&cfg.dest&&plan
+   const linked=m.reply_to_message
+   const action={id,m,cmd}
+   if(cmd?.cmd==='play'){
+     if(chat>=0)return
+     if(!cmd.target&&(!linked?.from||linked.sender_chat||linked.chat?.id!==chat)||cmd.adult&&!cfg.adult)return
+     if(!this.limit(w,'rp:'+uid,10)||!this.limit(w,'rp',60,10))return
+     save()
+     if(this.pace){
+       this.persist(action,1);await this.schedule(ts+1);return
+     }
+     return this.start(action)
+   }
+   if(cmd&&!cmd.direct&&short.includes(cmd.cmd)&&!this.limit(w,'short:'+cmd.cmd,60))return
+   if(cmd&&!cmd.direct&&short.includes(cmd.cmd))save()
+   if(cmd?.cmd==='report'&&active&&linked?.from&&!linked.sender_chat&&linked.chat?.id===chat){
+     if(!this.limit(w,'report:'+uid,30))return
+     action.m={chat:m.chat,from:{id:linked.from.id},date:ts,message_id:linked.message_id,has_protected_content:linked.has_protected_content}
+     action.cmd=null;action.hit={reason:'Жалоба',action:'review'}
+     save()
+     if(!cfg.ai||parse(linked.text,this.env.BOT_USERNAME)?.adult)return this.start(action)
+     const data=context([],linked,ts,cfg)
+     action.type='mod';action.sample=data.current.text.slice(0,90)
+     return this.requestAI(action,data)
+   }
+   if(cmd)return this.start(action)
+   if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return
+   if(!active||(!uid&&!m.sender_chat))return
+   const policy=cfg.policy||{}
+   for(const field of ['rates','fresh','quiet'])for(const [k,v] of Object.entries(w[field]))
+      if(ts-(Array.isArray(v)?v.at(-1):v)>300)delete w[field][k]
+   for(const u of m.new_chat_members||[])w.fresh[u.id]=ts
+   const hit=detect(m,policy,w,m.date||ts)
+   const actor=hit?.raid?0:m.sender_chat?.id||uid
+   if(hit){
+     action.hit=hit
+     action.quiet=ts-(w.quiet[actor]||0)<30
+     if(!action.quiet)w.quiet[actor]=ts
+   }
+   if(policy.flood||policy.spam||policy.raid||hit||m.new_chat_members)save()
+   if(hit&&(!hit.uncertain||action.quiet||!cfg.ai))return this.start(action)
+   if(!t||m.sender_chat||policy.except?.includes(uid))return hit?this.start(action):undefined
+   const thread=chat+':'+(m.message_thread_id||0)
+   const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
+   const addressed=/^(ириска|іриска|iriska),\s*.+/iu.test(t)||linked?.from?.is_bot&&String(linked.from.id)===String(this.env.BOT_ID)
+   const type=addressed&&!m.forward_origin&&cfg.ai!==null?'talk':cfg.ai&&(hit||suspect(t)||w.fresh[uid])?'mod':null
+   const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
+   const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
+   this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
+   for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)
+   if(!type)return
+   if(type==='mod'&&m.reply_to_message&&m.reply_to_message.from?.is_bot&&hidden)return
+   if(type==='talk'&&(!this.limit(w,'talk:'+uid,30)||!this.limit(w,'talk',60,5)))return
+   if(type==='mod'&&!hit){
+     if(ts-(w.quiet[actor]||0)<30)return
+     w.quiet[actor]=ts
+   }
+   save()
+   action.type=type
+   action.sample=data.current.text.slice(0,90)
+   action.m={chat:{id:chat,type:m.chat.type,has_protected_content:m.chat.has_protected_content},from:{id:uid},
+       quote:!!m.quote||/[«»“”"]/.test(t)||[...(m.entities||[]),...(m.caption_entities||[])].some(e=>/blockquote|code|pre/.test(e.type)),forward_origin:!!m.forward_origin,has_protected_content:m.has_protected_content,message_id:m.message_id,date:m.date,message_thread_id:m.message_thread_id,
+       text:type==='talk'?t.slice(0,300):'',reply_to_message:linked&&{from:linked.from,chat:linked.chat,message_id:linked.message_id,sender_chat:linked.sender_chat}}
+   return this.requestAI(action,data)
+ }
+ async requestAI(action,data){
+   const chat=action.m.chat.id,type=action.type,ts=now()
+   if(!reserve(this.stats,chat,type,data,this.env.CHAT_COUNT))return this.start(action)
+   this.set('day',this.stats)
+   action.waiting=type;this.persist(action,9);await this.schedule(ts+9)
+   return {type,data}
+ }
+ async remind(chat,cfg){
+   const end=Math.max(cfg.end||0,cfg.trial||0)
+   if(this.env.BILLING!=='1'||!this.env.SUPPORT||!end||cfg.free)return
+   const due=cfg.trial===end&&end-now()>21600?end-21600:end
+   const id=Number(chat)*2
+   if(!Number.isSafeInteger(id))return
+   this.persist({id,expiry:chat,end},due-now())
+   await this.schedule(due)
+ }
+ async start(j){
+   if(j.m?.reply_to_message){
+     const r=j.m.reply_to_message
+     j.m={...j.m,reply_to_message:{chat:{id:r.chat?.id},message_id:r.message_id,
+       from:r.from&&{id:r.from.id,is_bot:!!r.from.is_bot},sender_chat:r.sender_chat&&{id:r.sender_chat.id}}}
+   }
+   // Keep only IDs and flags for evidence. Telegram forwards by message_id.
+   if(j.hit&&!j.type){
+     const m=j.m
+     j.m={chat:{id:m.chat.id,type:m.chat.type,has_protected_content:m.chat.has_protected_content},
+       message_id:m.message_id,date:m.date,from:m.from&&{id:m.from.id},sender_chat:m.sender_chat&&{id:m.sender_chat.id},
+       message_thread_id:m.message_thread_id,has_protected_content:m.has_protected_content}
+   }
+   this.persist(j)
+   await this.schedule(now()+30)
+   return this.work(j)
+ }
+ async work(j){
+   if(this.busy.has(j.id))return
+   this.busy.add(j.id)
+   try{
+     if(j.inFlight){this.set('check:'+j.id,{method:j.inFlight});return this.complete(j)}
+     delete j.waiting
+     if(j.notice||!j.m?.date||j.m.successful_payment||j.m.refunded_payment||j.m.migrate_to_chat_id||now()-j.m.date<=300||j.started)
+       await execute(this,j)
+     this.complete(j)
+     if(j.expiry&&j.end>now())await this.remind(j.expiry,this.cfg(j.expiry))
+   }catch(e){
+     if(e.retry){
+       delete j.inFlight
+       this.persist(j,e.retry);await this.schedule(now()+e.retry)
+     }else if(!j.inFlight&&!e.permanent&&!j.failed){
+       j.failed=true;this.persist(j,3);await this.schedule(now()+3)
+     }else{
+       this.set('check:'+j.id,{method:j.inFlight||'internal',code:e.code||0})
+       this.complete(j)
+     }
+   }finally{this.busy.delete(j.id)}
+ }
+ complete(j){
+   this.exec('INSERT OR IGNORE INTO done VALUES(?,?)',j.id,now())
+   this.exec('DELETE FROM jobs WHERE id=?',j.id)
+ }
+ async alarm(){
+   await this.run({})
+   for(const row of this.exec("SELECT body FROM jobs WHERE due<=? ORDER BY coalesce(json_extract(body,'$.cmd.cmd')='play',0),due LIMIT 2",now()))await this.work(JSON.parse(row.body))
+   const next=this.exec('SELECT min(due) AS t FROM jobs')[0]?.t
+   if(next)await this.schedule(Math.max(now()+1,next))
+ }
+}
