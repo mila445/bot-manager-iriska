@@ -98,6 +98,6 @@ export async function changeRank(ctx,confirmed){
  'без прав|жарт|мут|мут і преди|надання молодших рангів|бан і очищення|керування чатом',
  'no powers|joke|mute|mute and warn|appoint junior staff|ban and clean|manage the chat').split('|')
  const head=phrase.includes('{name}')?phrase.replace('{name}',()=>who)+title:phrase+' · '+who+' · '+title
- return send(symbols[p.n]+' '+head+'\n'+tr('Раньше','Раніше','Previously')+' · '+(p.old?symbols[p.old]+' ':'')+titles[p.old]+
-   '\n┃ '+caps[p.n]+(cmd.down?'':'\n'+tr('Поздравляю с новой ролью!','Вітаю з новою роллю!','Enjoy your new role!')),{parse_mode:'HTML'})
+ return send(symbols[p.n]+' '+head+'\n<blockquote>'+tr('Раньше','Раніше','Previously')+' · '+(p.old?symbols[p.old]+' ':'')+titles[p.old]+
+   '\n'+tr('Права','Права','Powers')+' · '+caps[p.n]+'</blockquote>'+(cmd.down?'':'\n'+tr('Поздравляю с новой ролью!','Вітаю з новою роллю!','Enjoy your new role!')),{parse_mode:'HTML'})
 }

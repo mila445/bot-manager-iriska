@@ -172,7 +172,7 @@ export async function life(ctx,item,op,k){
    const list=db.get(profileKey(c,who.id),{}).awards||[],name=escape(nickname(db,c,who.id)||who.first_name)
    if(!list.length)return reply('🏆 <b>'+name+'</b>\n'+tr('Полка пока пустая. Но пыль с неё уже вытерта.','Полиця поки порожня. Але пил уже витерто.','The shelf is empty for now. Freshly dusted, though.'))
    return reply('🏆 <b>'+tr('Награды','Нагороди','Awards')+' · '+name+'</b>\n<blockquote'+(list.length>5?' expandable':'')+'>'+
-     list.map((a,i)=>medal(i)+' <b>'+escape(a.t||a)+'</b>'+(a.t?'\n     <i>'+tr('от ','від ','from ')+escape(a.by)+' · '+day(a.at)+'</i>':'')).join('\n')+'</blockquote>\n'+
+     list.map((a,i)=>medal(i)+' <b>'+escape(a.t||a)+'</b>'+(a.t?'\n<i>'+tr('от ','від ','from ')+escape(a.by)+' · '+day(a.at)+'</i>':'')).join('\n')+'</blockquote>\n'+
      tr('Всего на полке: ','Усього на полиці: ','On the shelf: ')+list.length+'/10')
  }
  const r=m.reply_to_message,u=r?.from

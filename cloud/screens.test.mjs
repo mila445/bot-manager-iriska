@@ -8,7 +8,7 @@ function screen(f){
  assert.ok(x.text.length<=4096)
  for(const b of x.reply_markup.inline_keyboard.flat()){
    if(!/🎉/.test(JSON.stringify(x.reply_markup)))assert.ok(x.reply_markup.inline_keyboard.flat().length<=8)
-   assert.ok(b.text&&[...b.text].length<=22,b.text)
+   assert.ok(b.text&&[...b.text].length<=18,b.text)
    assert.ok(!b.callback_data||Buffer.byteLength(b.callback_data)<=64)
  }
  return x.text
@@ -20,7 +20,7 @@ for(const [i,lang] of ['ru','uk','en'].entries()){
    await f.send('/start')
    assert.ok(screen(f).split('\n').length>=3)
    const back=async()=>{await f.press(/Назад|Back|Все разделы|Усі розділи|All sections/);screen(f)}
-   await f.press(/Картинки профиля|Фото профілю|Profile pictures/);screen(f);await back()
+   await f.press(/Фото профиля|Фото профілю|Profile pictures/);screen(f);await back()
    await f.press(/Мои чаты|Мої чати|My chats/);screen(f)
    await f.press(/Чат/);screen(f)
    for(const item of features){
@@ -31,7 +31,7 @@ for(const [i,lang] of ['ru','uk','en'].entries()){
      assert.doesNotMatch(text,/Сова · 88/)
      if(lang!=='en')assert.doesNotMatch(text,/\b(min|sec|off|on|true|false)\b/i)
      if(item.key==='timers'){
-       await f.press(/Приветствие|Вітання|Welcome/);screen(f);await back()
+       await f.press(/Встреча|Вітання|Welcome/);screen(f);await back()
      }
      await findPage(f,['📖 Подробнее','📖 Докладніше','📖 Learn more'][i])
      await f.press(/Подробнее|Докладніше|Learn more/)

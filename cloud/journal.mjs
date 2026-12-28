@@ -30,9 +30,9 @@ export function entry(ctx,task,label,extra){
  const {db,tr,m,j}=ctx,{c,target,by,reason,reporters}=task,cfg=db.cfg(c)
  const who=by?identity(cfg,by,m.from?.first_name):tr('Ириска','Іриска','Iriska')
  j.stamp??=Date.now()
- return [label,tr('Кого','Кого','Member')+': '+identity(cfg,target,task.name),
-   tr('Кто','Хто','By')+': '+who,reason&&reason!=='—'&&tr('За что','За що','Reason')+': '+escape(reason.slice(0,500)),
-   reporters&&tr('Жалоба от','Скарга від','Reported by')+': '+reporters,
+ return ['📒 '+label,tr('Кого','Кого','Member')+ ' · '+identity(cfg,target,task.name),
+   tr('Кто','Хто','By')+ ' · '+who,reason&&reason!=='—'&&tr('За что','За що','Reason')+ ' · '+escape(reason.slice(0,500)),
+   reporters&&tr('Жалоба от','Скарга від','Reported by')+ ' · '+reporters,
    extra&&escape(extra),j.gone&&tr('Сообщение уже удалено','Повідомлення вже видалено','Message already deleted'),
-   tr('Когда','Коли','When')+': '+kyiv(j.stamp)].filter(Boolean).join('\n')
+   tr('Когда','Коли','When')+ ' · '+kyiv(j.stamp)].filter(Boolean).join('\n')
 }

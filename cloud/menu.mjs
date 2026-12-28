@@ -143,7 +143,7 @@ export async function menu(ctx){
      back=key
      body='<blockquote expandable>'+escape(act==='powers'?rights(tr):details(f,tr))+'</blockquote>'
    }else{
-     if(write&&!fixed.includes(key)&&!['log','adult'].includes(key)&&(key!=='words'||policy.rules?.length))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить',
+     if(write&&!fixed.includes(key)&&!['log','adult'].includes(key)&&(key!=='words'||policy.rules?.length))rows.push([b(on?tr('Выключить','Вимкнути','Turn off'):tr('Включить',
        'Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'danger':'success')])
      if(write&&['rules','words','welcome'].includes(key)){
        if(act==='input'){
@@ -207,7 +207,7 @@ export async function menu(ctx){
      }
      if(write&&key==='timers'){
        if(act==='set'){(cfg.timers??={})[arg]=+val;db.save(c,cfg)}
-       const names=tr('Замечания|Приветствие|Ответы|Меню|Беседа|РП|Наказания','Зауваження|Вітання|Відповіді|Меню|Бесіда|РП|Покарання',
+       const names=tr('Замечания|Встреча|Ответы|Меню|Беседа|РП|Наказания','Зауваження|Вітання|Відповіді|Меню|Бесіда|РП|Покарання',
          'Notices|Welcome|Replies|Menus|Talk|RP|Sanctions').split('|')
        if(act==='pick'){
          back=key
@@ -228,7 +228,7 @@ export async function menu(ctx){
      rows.push(nav,[main()])
    }else rows.push([main(),close])
  }
- const extra={parse_mode:'HTML',reply_markup:{inline_keyboard:rows}},text='<b>'+title+'</b>\n'+body
+ const extra={parse_mode:'HTML',reply_markup:{inline_keyboard:rows}},text='<b>'+title+'</b>\n'+body.trim()
  let mid=m.message_id
  if(m.query){
    await ack('✓')

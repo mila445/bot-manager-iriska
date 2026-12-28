@@ -24,7 +24,7 @@ for(const [command,method] of [['Мут 5 флуд','restrictChatMember'],['Ба
    assert.equal(f.list('forwardMessage').filter(x=>x.chat_id===-1002).length,1)
    if(method==='warn')assert.equal(f.e.get('warn:-1001:2').length,1)
    else assert.equal(f.list(method).length,1)
-   assert.match(f.list('sendMessage').find(x=>x.chat_id===-1002).text,/Кого: .*2.*\nКто: .*1/)
+   assert.match(f.list('sendMessage').find(x=>x.chat_id===-1002).text,/Кого · .*2.*\nКто · .*1/)
  })
 }
 live('После отзыва ранга кнопка бана недоступна',async f=>{

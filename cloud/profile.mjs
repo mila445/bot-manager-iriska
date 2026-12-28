@@ -55,7 +55,8 @@ function caption(ctx,u){
  lines.push('📒 '+(values.some(Boolean)?tr('За всё время: ','За весь час: ','All time: ')+labels.map((l,i)=>l+' '+values[i]).join(' · '):
    tr('Чист, ни одного наказания','Чисто, жодного покарання','No penalties')))
  lines.push('',!nick&&c<0&&u.id===j.m.from?.id&&lifeOn(cfg,'bio')?tr('Хочешь свой ник? Напиши: +ник Сова','Хочеш свій нік? Напиши: +нік Сова','Want a nickname? Try: +nick Owl'):tr(...endings[Math.abs(j.id)%8]))
- return lines.join('\n')
+ const end=lines.pop(),head=lines.shift()
+ return head+'\n<blockquote>'+lines.join('\n').trim()+'</blockquote>\n'+end
 }
 async function avatar(db,call,id){
  db.avatars??=new Map()

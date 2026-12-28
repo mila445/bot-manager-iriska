@@ -33,3 +33,6 @@ await go('список заметок','Заметки',{cfg:life})
 await go('чтение заметки','Заметка Торг',{cfg:life})
 await go('новые правила','+правила\nДавайте без рекламы.')
 await go('удаление правил','-правила',{cfg:{rulesText:'Давайте без рекламы.'}})
+for(const lang of ['uk','en']){
+ for(const t of ['помощь','мут 10 флуд','пред','жалоба','ранги'])await go(lang,t,{cfg:{lang},reply:true})
+}

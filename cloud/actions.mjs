@@ -1,3 +1,4 @@
+import {layout} from './layout.mjs'
 import {parts,show,updateBook} from './rulebook.mjs'
 import {life} from './life.mjs'
 import {inactive,eligible} from './inactive.mjs'
@@ -39,6 +40,7 @@ function api(db,j){
  const indexes={}
  j.calls??={}
  return async(method,params)=>{
+   params=layout(method,params,j)
    const read=method.startsWith('get'),kind=params.chat_id+':'+method
    const slot=read?'':kind+':'+(indexes[kind]=(indexes[kind]||0)+1)
    if(slot&&Object.hasOwn(j.calls,slot))return j.calls[slot]

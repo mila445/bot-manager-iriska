@@ -12,7 +12,7 @@ export const features=[
  ['spam','🛡 Антиспам|🛡 Антиспам|🛡 Anti-spam','Ищу три повтора за 15 секунд|Шукаю три повтори за 15 секунд|Check three repeats in 15 seconds'],
  ['flood','🌊 Антифлуд|🌊 Антифлуд|🌊 Flood','Проверяю 4 сообщения за секунду|Перевіряю 4 повідомлення за секунду|Check four messages in one second'],
  ['raid','🚧 Антирейд|🚧 Антирейд|🚧 Raids','Слежу за 8 входами за 20 секунд|Стежу за 8 входами за 20 секунд|Watch eight joins in 20 seconds'],
- ['words','🔍 Запретные слова|🔍 Заборонені слова|🔍 Blocked words','Ищу заданные слова|Шукаю вказані слова|Match chosen words'],
+ ['words','🔍 Запретные слова|🔍 Заборона слів|🔍 Blocked words','Ищу заданные слова|Шукаю вказані слова|Match chosen words'],
  ['ai','🤖 ИИ|🤖 ШІ|🤖 AI','Показываю подозрительное админам|Показую підозріле адмінам|Send suspicious messages to staff'],
  ['fights','⚡ Ссоры|⚡ Сварки|⚡ Conflicts','Вмешиваюсь в перепалки|Втручаюсь у сварки|Intervene in arguments'],
  ['stickers','🖼 Стикеры|🖼 Стікери|🖼 Stickers','Проверяю стикеры на порно|Перевіряю стікери на порно|Check stickers for porn'],
