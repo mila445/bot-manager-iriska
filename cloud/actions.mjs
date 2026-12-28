@@ -1,3 +1,4 @@
+import {ordinary,icon} from './style.mjs'
 import {roster,changeRank} from './team.mjs'
 import {linked} from './person.mjs'
 import {help,hint,moderationCommand,protection,roleplay,sanctionText,settingsPrompt,guide} from './human.mjs'
@@ -39,7 +40,11 @@ function api(db,j){
    if(slot&&Object.hasOwn(j.calls,slot))return j.calls[slot]
    if(['sendMessage','forwardMessage','forwardMessages','sendSticker','sendPhoto','sendVideo'].includes(method))db.gate(params.chat_id)
    if(!read){j.inFlight=method;db.persist(j)}
-   const r=await db.tg(method,params)
+   let r=await db.tg(method,params)
+   if(!r.ok&&r.error_code===400){
+     const fallback=ordinary(params)
+     if(fallback)r=await db.tg(method,fallback)
+   }
    delete j.inFlight
    if(!r.ok){
      if(r.error_code===429)throw {retry:Math.max(1,r.parameters?.retry_after||1)}
@@ -91,7 +96,10 @@ export async function execute(db,j){
  const ack=text=>call('answerCallbackQuery',{callback_query_id:m.query,text})
  const card=async(c,text,body,options,ttl=60,extra={})=>{
    j.token??=crypto.randomUUID().replaceAll('-','')
-   const rows=options.map(row=>row.map(([label,op])=>button(label,'c:'+j.token+':'+op)))
+   const rows=options.map(row=>row.map(([label,op])=>{
+     const b=button(label,'c:'+j.token+':'+op)
+     return db.icons?.[op]?icon(db,op,b):b
+   }))
    if(body.staff)body.markup=keyboard(...rows).reply_markup
    const r=await send(text,{...keyboard(...rows),...extra},c)
    if(body.staff)await db.track(c,ttl===60?'result':'staff',[r.message_id])
@@ -100,6 +108,7 @@ export async function execute(db,j){
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
  if(j.ask)return respond(ctx)
+ if(priv&&cmd.cmd==='iconInput')return menu(ctx)
  if(priv&&cmd.cmd==='picture'){
    const pics=await pictures(ctx,'upload')
    return send('🖼 '+pics.ids.length+'/10')

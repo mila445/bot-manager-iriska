@@ -1,9 +1,10 @@
+import {icon} from './style.mjs'
 export const cool=(heat,days)=>heat*Math.pow(.5,Math.max(0,days)/3)
-export function activity(heat,ref){
+export function activity(heat,ref,db){
  const cells=Math.max(0,Math.min(10,Math.round(10*Math.log1p(heat)/Math.log1p(Math.max(20,ref)))))
  const mood=cells>=9?['огонь чата','вогонь чату','on fire']:cells>=7?['в ударе','у формі','on a roll']:
    cells>=4?['на связи','на зв’язку','around']:cells?['затихает','затихає','quieting down']:['спит','спить','asleep']
- const bar=(cells>=7?'🟩':cells>=4?'🟨':'🟥').repeat(cells)+'⬜'.repeat(10-cells)
+ const bar=icon(db,cells>=7?'high':cells>=4?'mid':'low').repeat(cells)+icon(db,'empty').repeat(10-cells)
  return {cells,bar,mood}
 }
 const units={

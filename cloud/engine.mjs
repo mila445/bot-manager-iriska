@@ -48,6 +48,7 @@ export class Engine {
      this.set('warnMigration',stamp)
    }
    initPeople(this)
+   this.icons=this.get('icons',{})
    this.stats=this.get('day',{})
    // Recover small counters together with a protection window after eviction.
    const saved=this.exec("SELECT v FROM state WHERE k LIKE 'window:%' ORDER BY json_extract(v,'$.meter.do') DESC LIMIT 1")[0]
@@ -192,6 +193,8 @@ export class Engine {
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
    const query=m.query,cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   if(chat===uid&&String(uid)===String(this.env.OWNER_ID)&&!m.edited&&!query&&!m.forward_origin&&
+      !['menu','start'].includes(cmd?.cmd)&&this.get('iconInput')?.end>ts)return this.start({id,m,cmd:{cmd:'iconInput'}})
    if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'draft'}})
    if(chat===uid&&m.photo&&String(uid)===String(this.env.OWNER_ID)&&this.get('pictureInput')>ts){
      return this.start({id,m,cmd:{cmd:'picture'}})

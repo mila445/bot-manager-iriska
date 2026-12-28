@@ -39,9 +39,9 @@ export function rankCommand(name){
  if(/^(восстановить владельца|відновити власника|restore owner)$/.test(name))return {cmd:'restore'}
 }
 
-export const rankTitles=tr=>tr('🤡 Клоун|Младший модератор|Модератор|Старший модератор|Главный администратор|Владелец',
-  '🤡 Клоун|Молодший модератор|Модератор|Старший модератор|Головний адміністратор|Власник',
-  '🤡 Clown|Junior moderator|Moderator|Senior moderator|Head admin|Owner').split('|')
+export const rankTitles=tr=>tr('Клоун|Младший модератор|Модератор|Старший модератор|Главный администратор|Владелец',
+  'Клоун|Молодший модератор|Модератор|Старший модератор|Головний адміністратор|Власник',
+  'Clown|Junior moderator|Moderator|Senior moderator|Head admin|Owner').split('|')
 
 export const legend=tr=>rankTitles(tr).slice(0,5).map((x,i)=>(i+1)+' · '+x).join('\n')
 export const mark=(cfg,id,n)=>(cfg.ranks?.[id]?.n===n?'✓ ':'')+n

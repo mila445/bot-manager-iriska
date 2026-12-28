@@ -1,3 +1,4 @@
+import {icon} from './style.mjs'
 import {person,linked,escape} from './person.mjs'
 import {allowed,rank} from './ranks.mjs'
 const now=()=>Math.floor(Date.now()/1000)
@@ -84,7 +85,7 @@ export function warningText(ctx,task){
  const more=third?failed?tr('мне не хватает прав','мені бракує прав','I lack permissions'):what:
    rows.length===2?tr('Ещё один, и ','Ще один, і ','One more means ')+what:''
  return {label:label+(third?' · '+more:''),extra:third?rows.map(x=>x.reason.slice(0,150)).join(' · '):'',
-   text:(third?'⛔ ':'⚠️ ')+person(task.target,task.name)+', '+label+escape(reason)+(more?'. '+more:'')}
+   text:icon(ctx.db,third?policy.act:'warn')+' '+person(task.target,task.name)+', '+label+escape(reason)+(more?'. '+more:'')}
 }
 export async function warningCard(ctx,task,text){
  const {card,tr,j,db}=ctx

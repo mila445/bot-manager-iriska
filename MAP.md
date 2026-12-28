@@ -86,3 +86,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `activity.mjs`, `profile.mjs`, profile.test.mjs, activity-extra.test.mjs — Кто я / Мой профиль / Профиль. people — накопленные счётчики и активность, отрицательный since — первое наблюдение. historyImported — перенос предов, window.tail — незавершённая пачка, pictures и pictureInput — картинки создателя.
 - `human.mjs` — короткая справка по правам, ответы на команды и подсказки (hint:ЧАТ). Снять мут, снять бан, правила. `look.mjs` печатает экраны.
 - `team.mjs`, `person.mjs` — Кто админ, Ранги, Повысить, Понизить, Снять, ссылки на людей. online только в памяти, подтверждение через card.
+- `style.mjs`, `style.test.mjs` — Оформление для создателя, icons (набор знаков), iconInput (черновик на 10 минут), повтор без Premium.

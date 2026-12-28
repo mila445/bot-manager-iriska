@@ -1,3 +1,4 @@
+import {design,icon} from './style.mjs'
 import {settings} from './warnings.mjs'
 import {working,logRoom} from './journal.mjs'
 import {features,details,enabled,delays} from './features.mjs'
@@ -50,6 +51,8 @@ export async function menu(ctx){
  const main=()=>b(tr('‹ Назад','‹ Назад','‹ Back'),back,back==='main'||back==='groups'?0:c)
  const close=b(tr('✕ Закрыть','✕ Закрити','✕ Close'),'close',0)
  if(isCreator&&db.get('pictureInput')&&!path.startsWith('pictures'))db.del('pictureInput')
+ if(isCreator&&cmd.cmd==='iconInput')path='design.input'
+ if(isCreator&&!path.startsWith('design')&&db.get('iconInput'))db.del('iconInput')
  if(path==='post')return (await import('./posts.mjs')).posts(ctx,true)
  if(path==='close'){await ack('✓');return call('deleteMessage',{chat_id:chat,message_id:m.message_id})}
  if(path==='locale'){
@@ -65,6 +68,9 @@ export async function menu(ctx){
    rows.push([b(tr('💬 Мои чаты','💬 Мої чати','💬 My chats'),'groups',0,0),b(tr('✍ Сделать пост','✍ Створити допис','✍ Create post'),'post')],
     [b(tr('📖 Команды','📖 Команди','📖 Commands'),'help'),b(tr('🌐 Язык','🌐 Мова','🌐 Language'),'locale')])
    if(isCreator)rows.push([b(tr('🖼 Картинки профиля','🖼 Фото профілю','🖼 Profile pictures'),'pictures')])
+   if(isCreator)rows.push([b(tr('🎨 Оформление','🎨 Оформлення','🎨 Appearance'),'design')])
+ }else if(isCreator&&path.startsWith('design')){
+   ;({title,body,rows,back}=design(ctx,path,tr,b,time))
  }else if(path.startsWith('pictures')&&isCreator){
    const [,act,n]=path.split('.')
    const {pictures}=await import('./profile.mjs')
@@ -93,7 +99,10 @@ export async function menu(ctx){
    if(nav.length)rows.push(nav)
  }else if(path==='settings'){
    back='groups';title=escape(cfg.title?cfg.title+' · '+c:c)
-   rows=grid(features.filter(f=>f.key!=='ranks').sort((a,b)=>Number(b.key==='reports')-Number(a.key==='reports')).map(f=>b(tr(...f.name),f.key)))
+   rows=grid(features.filter(f=>f.key!=='ranks').sort((a,b)=>Number(b.key==='reports')-Number(a.key==='reports')).map(f=>{
+     const k={reports:'report',warns:'warn'}[f.key],label=tr(...f.name)
+     return k?icon(db,k,b(label.slice(label.indexOf(' ')+1),f.key)):b(label,f.key)
+   }))
  }else{
    const [key,act,arg,val]=path.split('.'),f=features.find(x=>x.key===key)
    if(!f||key==='ranks')return expired()
@@ -201,7 +210,7 @@ export async function menu(ctx){
    await call('editMessageText',{chat_id:chat,message_id:mid,text,...extra})
  }else mid=(await send(text,extra)).message_id
  db.set(key,{view:[path.startsWith('pictures.')?'pictures':path,c,page],code,ops,mid,end:time+3600})
- if(lang&&!db.get('keyboard:'+actor)){
+ if(lang&&(!m.query||m.data&&prev.ops[+m.data.split(':')[2]][0].startsWith('lang.'))&&!db.get('keyboard:'+actor)){
    await db.start({id:-2000000000000-j.id,m:{chat:m.chat,from:m.from,date:time},cmd:{cmd:'keyboard'}})
  }
 }

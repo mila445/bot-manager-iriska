@@ -1,3 +1,4 @@
+import {icon} from './style.mjs'
 import {activity,cool,span,past} from './activity.mjs'
 import {warnings} from './warnings.mjs'
 import {board} from './top.mjs'
@@ -22,9 +23,9 @@ function caption(ctx,u){
  const since=a.since||-first
  const total=(a.total||0)+today
  const heat=cool(a.heat||0,x.day-(a.day||0))+today
- const {bar,mood}=activity(heat,x.ref||20)
+ const {bar,mood}=activity(heat,x.ref||20,db)
  const label=u.first_name||cfg.ranks?.[u.id]?.name||name||tr('Участник','Учасник','Member')
- const lines=['👤 <b>'+escape(label===String(u.id)?tr('Участник','Учасник','Member'):label)+'</b>','🎖 '+title]
+ const lines=['👤 <b>'+escape(label===String(u.id)?tr('Участник','Учасник','Member'):label)+'</b>',(level?icon(db,'r'+level):'🎖')+' '+title]
  if(c>0)lines.push('ID '+u.id)
  if(since){
    const duration=span(Math.abs(since)*1000,Date.now(),lang)
@@ -39,7 +40,7 @@ function caption(ctx,u){
  }
  lines.push('',tr('⚡ Активность','⚡ Активність','⚡ Activity')+' · '+tr(...mood),bar,'')
  const n=warnings(db,c,u.id).length
- if(n)lines.push(tr('⚠️ Преды сейчас ','⚠️ Преди зараз ','⚠️ Active warnings ')+n+'/3')
+ if(n)lines.push(icon(db,'warn')+tr(' Преды сейчас ',' Преди зараз ',' Active warnings ')+n+'/3')
  const values=[a.warns||0,a.mutes||0,a.kicks||0,a.bans||0]
  const labels=tr(['преды','муты','кики','баны'],['преди','мути','кіки','бани'],['warnings','mutes','kicks','bans'])
  lines.push('📒 '+(values.some(Boolean)?tr('За всё время: ','За весь час: ','All time: ')+labels.map((l,i)=>l+' '+values[i]).join(' · '):

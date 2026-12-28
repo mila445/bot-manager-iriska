@@ -1,7 +1,8 @@
+import {icon} from './style.mjs'
 import {rank,rankTitles,assign,creator} from './ranks.mjs'
 import {escape,person} from './person.mjs'
 import {say} from './voice.mjs'
-const symbols=['','🤡','🌱','⚔️','🔥','💎','👑']
+const signs=db=>Array.from({length:7},(_,n)=>icon(db,'r'+n))
 const lines=[
  ['Помогут освоиться|Встречают новичков|Следят за тишиной|Знают, когда взять паузу|Всегда рядом|Первыми замечают шум',
  'Допоможуть освоїтись|Вітають новачків|Стежать за тишею|Знають, коли взяти паузу|Завжди поруч|Першими помічають галас',
@@ -20,6 +21,7 @@ const lines=[
  'Set the course|Keep the keys|Where it all began|Manage settings|Build the team|Make the final call']
 ]
 export async function roster({db,j,chat:c,tr,send,member}){
+ const symbols=signs(db)
  if(!j.pages){
    const cfg=db.cfg(c),rows={...cfg.ranks},owner=db.env.OWNER_ID
    if(owner&&!cfg.resigned)rows[owner]={n:6,name:cfg.creatorName}
@@ -47,7 +49,7 @@ export async function roster({db,j,chat:c,tr,send,member}){
        name=name&&name!==id?name:tr('Участник','Учасник','Member')
        const here=Date.now()-(db.online?.get(c+':'+id)||0)<900000
        if(here)online.push(escape(name))
-       members.push((here?'🟢 ':'')+person(id,name))
+       members.push((here?icon(db,'online')+' ':'')+person(id,name))
      }
      if(!members.length)continue
      const phrase=tr(...lines[n-2]).split('|')[Math.floor(Math.random()*6)]
@@ -61,13 +63,14 @@ export async function roster({db,j,chat:c,tr,send,member}){
    }
    if(!page.includes('<blockquote'))page=tr('Команды пока нет. Ответь на сообщение человека: Повысить 3',
      'Команди ще немає. Дай відповідь учаснику: Підвищити 3','No team yet. Reply to a member with Promote 3.')
-   if(online.length)add('🟢 '+tr('Сейчас в чате','Зараз у чаті','Active now')+' · '+online.join(', ').slice(0,3500).replace(/&\w*$/,''))
+   if(online.length)add(icon(db,'online')+' '+tr('Сейчас в чате','Зараз у чаті','Active now')+' · '+online.join(', ').slice(0,3500).replace(/&\w*$/,''))
    j.pages=[...pages,page]
  }
  for(const page of j.pages)await send(page,{parse_mode:'HTML'})
 }
 export async function changeRank(ctx,confirmed){
  const {cmd,db,j,m,actor,chat,member,send,tr,card}=ctx
+ const symbols=signs(db)
  const a=rank(db,chat,actor)
  if(a<2)return
  const deny=()=>{j.ttl='notice';return send(tr('Не хватает прав для этого ранга.','Недостатньо прав для цього рангу.','Your rank cannot make this change.'))}

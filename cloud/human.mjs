@@ -1,3 +1,4 @@
+import {icon} from './style.mjs'
 import {person,linked,escape} from './person.mjs'
 import {say} from './voice.mjs'
 import {rank,rankTitles,allowed,assign} from './ranks.mjs'
@@ -168,10 +169,10 @@ export function sanctionText(task,{db,j,tr}){
      minutes===1?'minute':'minutes')
  const phrase=op==='mute'?say(db,j,op,tr):''
  const text={
-   mute:'🔇 '+(phrase.includes('{name}')?phrase.replace('{name}',()=>n):phrase+' · '+n+' · ')+time,
+   mute:icon(db,'mute')+' '+(phrase.includes('{name}')?phrase.replace('{name}',()=>n):phrase+' · '+n+' · ')+time,
    unmute:tr('🔊 '+n+' снова может писать','🔊 '+n+' знову може писати','🔊 '+n+' can write again'),
-   kick:tr('🚪 '+n+' больше не в чате','🚪 '+n+' більше не в чаті','🚪 '+n+' removed from chat'),
-   ban:op==='ban'&&'⛔ '+say(db,j,op,tr)+' · '+n,
+   kick:icon(db,'kick')+' '+n+tr(' больше не в чате',' більше не в чаті',' removed from chat'),
+   ban:op==='ban'&&icon(db,'ban')+' '+say(db,j,op,tr)+' · '+n,
    unban:tr('✅ Бан снят · '+n,'✅ Бан знято · '+n,'✅ Unbanned · '+n)
  }[op]
  return text+(reason&&reason!=='—'?' · '+escape(reason.slice(0,300)):'')

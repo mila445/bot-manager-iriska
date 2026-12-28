@@ -1,3 +1,4 @@
+import {icon} from './style.mjs'
 import {person} from './person.mjs'
 import {allowed} from './ranks.mjs'
 import {escape} from './menu.mjs'
@@ -29,7 +30,7 @@ export async function callStaff(ctx,task,options={}){
    if(j.mention)state.tag=now()
    db.set(key,state)
  }
- const flag=tr('🚩 Жалоба','🚩 Скарга','🚩 Report')
+ const flag=icon(db,'report')+tr(' Жалоба',' Скарга',' Report')
  const urgent=tr('🚨 СРОЧНО · риск для ребёнка','🚨 ТЕРМІНОВО · ризик для дитини','🚨 URGENT · child safety')
  const title=human?flag+tr(' · Автор: ',' · Автор: ',' · Author: ') +person(task.target,task.name):
    j.minor?urgent:tr('🔎 Глянь','🔎 На перевірку','🔎 Check this')+' · '+task.reason
