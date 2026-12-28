@@ -33,6 +33,7 @@ export function parse(text='',bot=''){
  const name=norm(body).replace(/\?$/,'')
  if(/^(🍬 меню|меню|menu)$/u.test(name))return {cmd:'menu'}
  if(/^(топ дня|топ недели|топ тижня|daily top|weekly top)$/.test(name))return {cmd:'top',week:/недели|тижня|weekly/.test(name),direct}
+ if(direct&&/^(запретить|разрешить|заборонити|дозволити|allow|block)$/.test(name))return {cmd:'stickerRule',label:/^(разрешить|дозволити|allow)$/.test(name)?'safe':'porn',direct}
  const special=rankCommand(name)||direct&&cleanCommand(name)
  if(special)return {...special,direct}
  const alias=name.replace(/\s+(?:@\w{1,32}|[1-9]\d{0,15})$/,'')

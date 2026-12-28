@@ -1,3 +1,6 @@
+import {classify} from './stickers.mjs'
+import {pair} from './fights.mjs'
+import {screen} from './sieve.mjs'
 import {count,flushTop} from './top.mjs'
 import {register} from './reports.mjs'
 import {remember,blocked,flushMedia} from './clean.mjs'
@@ -81,6 +84,7 @@ export class Engine {
        if(rows.length)this.set(k,rows);else this.del(k)
      }
      this.exec("DELETE FROM state WHERE (k LIKE 'report:%' AND json_extract(v,'$.end')<?) OR (k LIKE 'reports:%' AND json_extract(v,'$[#-1]')<?)",now(),now()-3600)
+     this.exec("DELETE FROM state WHERE k LIKE 'fight:%' AND json_extract(v,'$.end')<?",now())
      this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
      this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now())
    }
@@ -107,7 +111,7 @@ export class Engine {
  async notify(){
    const s=this.stats
    const levels={Worker:s.worker/100000,DO:s.do/100000,SQL:s.write/100000,Reads:s.read/5000000,
-     'GB-s':s.gb/13000,AI:((s.mod||0)+(s.talk||0))/10000}
+     'GB-s':s.gb/13000,AI:((s.mod||0)+(s.talk||0)+(s.vision||0))/10000}
    const notices=[]
    s.notices??={}
    for(const [k,v] of Object.entries(levels))for(const pct of [70,90]){
@@ -162,7 +166,7 @@ export class Engine {
    if(chat===uid&&!m.edited&&!query&&t&&!cmd&&this.get('input:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'input'}})
    if(!m.edited&&!m.forward_origin&&chat===uid&&String(uid)===String(this.env.OWNER_ID)&&url&&/^(обновить связь|оновити зв’язок|refresh connection)$/iu.test(m.text))return this.start({id,m,url})
    if(this.env.BILLING!=='1'&&['plan','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
-   if(cfg.ai===undefined&&this.env.AI)cfg.ai='review'
+
    if(chat<0&&this.env.BILLING==='1'&&this.env.SUPPORT&&cfg.dest&&!cfg.free&&cfg.trial==null){
      cfg.trial=ts+172800;this.save(chat,cfg)
      await this.remind(chat,cfg)
@@ -219,12 +223,14 @@ export class Engine {
    }
    if(policy.flood||policy.spam||policy.raid||hit||m.new_chat_members)save()
    if(hit&&(!hit.uncertain||action.quiet||!cfg.ai))return this.start(action)
+   if(m.sticker?.file_unique_id&&enabled(cfg,'stickers')&&!m.sender_chat)return classify(this,action)
    if(!t||m.sender_chat||policy.except?.includes(uid))return hit?this.start(action):undefined
    if(m.edited)return
    const thread=chat+':'+(m.message_thread_id||0)
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    const addressed=/^(ириска|іриска|iriska),\s*.+/iu.test(t)||linked?.from?.is_bot&&String(linked.from.id)===String(this.env.BOT_ID)
-   const type=addressed&&!m.forward_origin&&cfg.ai!==null?'talk':cfg.ai&&(hit||suspect(t)||w.fresh[uid])?'mod':null
+   action.pair=pair(this,m,cfg)
+   const type=action.pair?'fight':addressed&&!m.forward_origin&&cfg.ai!==null?'talk':cfg.ai&&(hit||suspect(t)||screen(m)||w.fresh[uid])?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
@@ -246,6 +252,7 @@ export class Engine {
  }
  async requestAI(action,data){
    const chat=action.m.chat.id,type=action.type,ts=now()
+   if(type==='fight'&&!this.env.AI)return this.start(action)
    if(!reserve(this.stats,chat,type,data,this.env.CHAT_COUNT))return this.start(action)
    this.set('day',this.stats)
    action.waiting=type;this.persist(action,9);await this.schedule(ts+9)
@@ -262,6 +269,7 @@ export class Engine {
  }
  async start(j){
    if(j.m?.reply_to_message){
+     if(j.cmd?.cmd==='stickerRule')j.stickerID=j.m.reply_to_message.sticker?.file_unique_id
      if(j.cmd?.cmd==='assign')j.name=j.m.reply_to_message.from?.first_name
      const r=j.m.reply_to_message
      j.m={...j.m,reply_to_message:{chat:{id:r.chat?.id},message_id:r.message_id,

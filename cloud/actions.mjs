@@ -1,3 +1,5 @@
+import {fight,sanction,undoFight} from './fights.mjs'
+import {sticker,resolveSticker} from './stickers.mjs'
 import {top,discount} from './top.mjs'
 import {report,decide} from './reports.mjs'
 import {clear,enforce} from './clean.mjs'
@@ -32,7 +34,7 @@ function api(db,j){
    if(!r.ok){
      if(r.error_code===429)throw {retry:Math.max(1,r.parameters?.retry_after||1)}
      console.warn(method,r.error_code,String(r.description||'').replaceAll(db.env.BOT_TOKEN||'\0','***').replace(/\d+:[\w-]{12,}/g,'***').slice(0,160))
-     if(method==='answerCallbackQuery'||method==='forwardMessage'&&r.error_code===400&&(j.report||j.minor)){j.calls[slot]=false;db.persist(j);return false}
+     if(method==='answerCallbackQuery'||method==='forwardMessage'&&r.error_code===400&&(j.report||j.minor||j.vision)){j.calls[slot]=false;db.persist(j);return false}
      throw {permanent:r.error_code<500,code:r.error_code}
    }
    if(!read){
@@ -81,7 +83,11 @@ export async function execute(db,j){
    const r=await send(text,keyboard(...rows),c)
    db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
- const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid}
+ const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
+ const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review}
+ if(j.vision||cmd.cmd==='stickerRule')return sticker(ctx)
+ if(j.sanction)return sanction(ctx)
+ if(j.type==='fight')return fight(ctx)
  if(cmd.cmd==='top')return top(ctx)
  if(j.report)return report(ctx)
  if(j.block)return enforce(ctx)
@@ -124,7 +130,6 @@ export async function execute(db,j){
    if(cmd.cmd==='resign'&&level)return card(chat,tr('Покинуть пост?','Залишити пост?','Resign?'),{actor,resign:true},[[[tr('Уйти','Піти','Resign'),'resign'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
    if(cmd.cmd==='restore'&&creator(db,actor)){db.save(chat,{...cfg,resigned:false});return send('🎖 6')}
  }
- const forward=(c,d,id)=>call('forwardMessage',{chat_id:d,from_chat_id:c,message_id:id})
  async function remove(c,ids){
    const list=[...new Set(ids.filter(safe))]
    for(let i=0;i<list.length;i+=100){
@@ -312,6 +317,8 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(item.undoFight)return undoFight(ctx,item,k)
+   if(item.vision)return resolveSticker(ctx,item,k,op)
    if(item.report)return decide(ctx,item,op)
    if(item.rows)return clear(ctx,item,op)
    if(item.resign){

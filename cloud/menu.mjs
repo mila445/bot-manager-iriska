@@ -105,6 +105,14 @@ export async function menu(ctx){
          }else rows.push([b(tr('Раздать ранги','Роздати ранги','Rank admins'),'ranks.admins')])
        }
      }
+     if(write&&key==='fights'){
+       if(act==='auto')cfg.fightAuto=arg==='1'
+       if(['firstMinutes','secondMinutes'].includes(act))cfg[act]=+arg
+       db.save(c,cfg)
+       rows.push([b(cfg.fightAuto?tr('Только звать','Лише кликати','Alerts only'):tr('Разрешить мут','Дозволити мут','Allow mutes'),'fights.auto.'+Number(!cfg.fightAuto),c,page,'danger')])
+       body+='\n'+tr('Начавший / второй','Перший / другий','Starter / responder')
+       for(const k of ['firstMinutes','secondMinutes'])rows.push([5,15,30,60].map(n=>b(((cfg[k]||(k==='firstMinutes'?15:5))===n?'✓ ':'')+n+' min','fights.'+k+'.'+n)))
+     }
      if(write&&key==='reports'){
        if(act==='minutes'){cfg.reportMinutes=+arg;db.save(c,cfg)}
        rows.push([5,15,30,60].map(n=>b((n===(cfg.reportMinutes||15)?'✓ ':'')+n+' min','reports.minutes.'+n)))
