@@ -58,7 +58,9 @@ check('дети: карточка СРОЧНО без бюджета ИИ и б�
  f.env.AI={};f.e.stats.mod=7000
  f.e.stats.day=Math.floor(clock/86400000)
  await f.send('ищу девочку 11 лет, пошленькую',7);await drain(f)
- assert.ok(f.list('sendMessage').some(x=>x.chat_id===-1002&&x.text.includes('СРОЧНО')))
+ // 0.6.1: зов админов в группе, в журнале только сделанное.
+ assert.ok(f.list('sendMessage').some(x=>x.chat_id===f.chat&&x.text.includes('СРОЧНО')))
+ assert.ok(!f.list('sendMessage').some(x=>x.chat_id===-1002))
  assert.equal(f.list('banChatMember').length,0)
 })
 
