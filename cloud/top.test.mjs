@@ -17,3 +17,8 @@ live('Топ после сна, альбом считается раз, кана
  await f.tick();await f.send('Топ недели',2);assert.match(f.last().text,/51/)
  await f.tick();await f.send('Топ',2);assert.equal(f.list('sendMessage').length,2)
 })
+live('Обращение к Ириске не входит в топ',async f=>{
+ f.config({flags:{top:true},ai:'review'})
+ await f.send('Ириска, привет',2)
+ await f.send('Топ дня',2);assert.doesNotMatch(f.last().text,/🥇/)
+})

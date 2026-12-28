@@ -25,7 +25,7 @@ export function fixture(){
    if(method==='getChatMember')result=status.get(p.user_id)||{status:p.user_id===1?'creator':p.user_id===3?'administrator':'member',can_restrict_members:true,can_delete_messages:true,user:{id:p.user_id}}
    if(method==='getChat')result={type:'supergroup',linked_chat_id:-2001}
    if(method==='getChatAdministrators')result=[{status:'creator',user:{first_name:'Test'}}]
-   if(['sendMessage','forwardMessage','sendSticker'].includes(method))result={message_id:calls.length}
+   if(['sendMessage','forwardMessage','sendSticker','sendPhoto','sendVideo'].includes(method))result={message_id:calls.length}
    if(method==='createInvoiceLink')result='https://example.invalid'
    return {ok:true,result}
  }

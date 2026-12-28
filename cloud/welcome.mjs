@@ -38,12 +38,12 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    db.set(key,{c:chat,step:0,type:m.chat.type})
    await send(say(db,j,'hello',tr))
  }
- const w=db.get(key)
+ const w=j.wizard||db.get(key)
  if(!w||rank(db,w.c,actor)!==6)return
  const {c}=w,cfg=db.cfg(c)
  let warning=''
  const choices=['welcome','links','forwards','ai']
- if(m.query){
+ if(m.query&&!j.wizard){
    const [,token,op,arg]=m.data.split(':')
    if(chat!==actor||token!==w.token)return ack('⏳')
    w.token=null;db.set(key,w)
@@ -57,8 +57,9 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    }
    if(!['check','rank'].includes(op))w.step++
    if(op!=='rank')db.save(c,cfg)
-   await ack('✓')
+   j.wizard=w
  }
+ if(m.query)await ack('✓')
  tr=(r,u,e)=>cfg.lang==='uk'?u:cfg.lang==='en'?e:r
  if(m.chat_shared){
    const d=m.chat_shared.chat_id

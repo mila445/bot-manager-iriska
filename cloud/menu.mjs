@@ -8,6 +8,11 @@ export const groups=(db,id,min=5)=>db.exec("SELECT k,v FROM state WHERE k LIKE '
 const grid=a=>a.reduce((rows,b,i)=>{if(i%2===0)rows.push([]);rows.at(-1).push(b);return rows},[])
 export async function menu(ctx){
  const {db,j,m,actor,chat,send,call,ack,env,cmd}=ctx
+ if(cmd.cmd==='keyboard'){
+   await send('🍬',{reply_markup:{keyboard:[[{text:'🍬 Меню'}]],resize_keyboard:true,is_persistent:true}})
+   db.set('keyboard:'+actor,true)
+   return
+ }
  const key='menu:'+actor,prev=db.get(key),time=Math.floor(Date.now()/1000)
  let lang=db.get('lang:'+actor),tr=(ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
  let path=lang?'main':'locale',c=0,page=0
@@ -26,13 +31,15 @@ export async function menu(ctx){
  if(path==='main'&&db.get('open:'+actor)){
    c=db.get('open:'+actor);db.del('open:'+actor);path='settings'
  }
+ if(db.get('input:'+actor))db.del('input:'+actor)
  const cfg=db.cfg(c),level=rank(db,c,actor,cfg),isCreator=creator(db,actor)
  if(c&&level<5)return expired()
- const ops=[],code=crypto.randomUUID().slice(0,10)
+ const ops=[],code=j.menuCode??=crypto.randomUUID().slice(0,10)
  const b=(text,to,group=c,n=page,style)=>({text,style,callback_data:'m:'+code+':'+(ops.push([to,group,n])-1)})
  let title='',body='',rows=[],back=c?'settings':'main'
  const main=()=>b(tr('‹ Назад','‹ Назад','‹ Back'),back,back==='main'||back==='groups'?0:c)
  const close=b(tr('✕ Закрыть','✕ Закрити','✕ Close'),'close',0)
+ if(path==='post')return (await import('./posts.mjs')).posts(ctx,true)
  if(path==='close'){await ack('✓');return call('deleteMessage',{chat_id:chat,message_id:m.message_id})}
  if(path==='locale'){
    title='🌐 Мова · Язык · Language'
@@ -69,7 +76,7 @@ export async function menu(ctx){
      if(key==='ai')cfg.ai=on?'review':null
      db.save(c,cfg)
    }
-   const on=defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!cfg.dest:enabled(cfg,key)
+   const on=defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!cfg.dest:key==='words'?!!policy.rules?.length:key==='ranks'?!!cfg.migrated:enabled(cfg,key)
    body=(on?'✅ ':'❌ ')+tr(...f.info)
    if(act==='more'||act==='powers'){
      back=key
@@ -104,6 +111,10 @@ export async function menu(ctx){
            body+='\n'+tr('«Готово» отключит старые права по админке.','«Готово» вимкне старі права адмінів.','Done disables legacy admin powers.')
          }else rows.push([b(tr('Раздать ранги','Роздати ранги','Rank admins'),'ranks.admins')])
        }
+     }
+     if(write&&key==='ai'){
+       if(act==='abuse'){cfg.abuse=arg==='1';db.save(c,cfg)}
+       rows.push([b((cfg.abuse?'✅ ':'○ ')+tr('Оскорбления','Образи','Insults'),'ai.abuse.'+Number(!cfg.abuse))])
      }
      if(write&&key==='fights'){
        if(act==='auto')cfg.fightAuto=arg==='1'
@@ -141,7 +152,6 @@ export async function menu(ctx){
  }else mid=(await send(text,extra)).message_id
  db.set(key,{code,ops,mid,end:time+3600})
  if(lang&&!db.get('keyboard:'+actor)){
-   await send('🍬',{reply_markup:{keyboard:[[{text:'🍬 Меню'}]],resize_keyboard:true,is_persistent:true}})
-   db.set('keyboard:'+actor,true)
+   await db.start({id:-2000000000000-j.id,m:{chat:m.chat,from:m.from,date:time},cmd:{cmd:'keyboard'}})
  }
 }

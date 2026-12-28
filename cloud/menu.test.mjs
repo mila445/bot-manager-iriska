@@ -16,3 +16,15 @@ live('Меню, навигация, защита кнопок и перевод�
  await f.click(b,2);assert.ok(!f.e.cfg(-1001).flags?.links)
  await f.click(b);await f.click(b);assert.ok(f.e.cfg(-1001).flags.links)
 })
+live('Открытие меню второй раз после перезапуска, язык выбран один раз',async f=>{
+ f.chat=1
+ await f.send('/start');await f.press(/English/);await f.tick(3)
+ f.reset();await f.send('/start');await f.tick(2)
+ await f.press(/My chats/);await f.press(/1001/)
+ await f.press(/Welcome/);await f.press(/Enable/)
+ assert.equal(f.e.cfg(-1001).flags.welcome,true)
+})
+live('При быстром выборе языка постоянная кнопка появляется после паузы Telegram',async f=>{
+ f.chat=1;await f.send('/start');await f.press(/Русский/);await f.tick(2)
+ assert.ok(f.list('sendMessage').some(x=>x.reply_markup?.keyboard?.[0][0].text==='🍬 Меню'))
+})

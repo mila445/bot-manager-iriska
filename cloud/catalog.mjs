@@ -812,3 +812,10 @@ export const keys = {
   "test": "test",
   "тест": "test"
 };
+
+const additions=[
+ 'Ранги · Повысить 3 · Понизить 2 · Снять ранг (ответом или добавь ID)\nПокинуть пост · Восстановить владельца\nЖалоба — ответом участнику\nТоп дня · Топ недели\nИриска очистить медиа / голосовые / гифки / стикеры / кружки\nОтветом на стикер — Ириска запретить / Ириска разрешить\nВ личке — 🍬 Меню. Создателю — Обновить связь.',
+ 'Ранги · Підвищити 3 · Понизити 2 · Зняти ранг (відповіддю або додай ID)\nЗалишити пост · Відновити власника\nСкарга — відповіддю учаснику\nТоп дня · Топ тижня\nІриска очистити медіа / голосові / гіфки / стікери / кружечки\nУ відповідь на стікер — Іриска заборонити / Іриска дозволити\nУ приватних — 🍬 Меню. Для творця — Оновити зв’язок.',
+ 'Ranks · Promote 3 · Demote 2 · Remove rank (reply or append an ID)\nResign · Restore owner\nReport — reply to a member\nDaily top · Weekly top\nIriska clear media / voice / gifs / stickers / circles\nReply to a sticker with Iriska block / Iriska allow\nIn private — 🍬 Меню. For the creator — Refresh connection.'
+]
+for(const [i,line] of additions.entries())helpText[i]+='\n'+line

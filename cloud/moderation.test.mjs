@@ -65,3 +65,13 @@ live('Нельзя отправлять фото и видео на провер
  enable(f);f.config({flags:{stickers:true}})
  for(const field of ['photo','video'])assert.equal(await f.send('',4,{[field]:field==='photo'?[{file_id:'test'}]:{file_id:'test'}}),undefined)
 })
+live('Режим без наказаний и разные стикеры одного набора',async f=>{
+ enable(f);f.config({flags:{fights:true,stickers:true},fightAuto:false})
+ for(let i=0;i<4;i++)await turn(f,4+i%2,5-i%2,'ты чмо','attack')
+ assert.equal(f.list('restrictChatMember').length,0)
+ for(const id of ['a','b']){
+   const task=await f.send('',7,{sticker:{file_unique_id:id,file_id:id,set_name:'set'}})
+   assert.equal(task.type,'vision')
+   await f.e.run({finish:f.id,result:'safe'})
+ }
+})

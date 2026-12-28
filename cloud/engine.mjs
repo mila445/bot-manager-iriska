@@ -85,6 +85,7 @@ export class Engine {
      }
      this.exec("DELETE FROM state WHERE (k LIKE 'report:%' AND json_extract(v,'$.end')<?) OR (k LIKE 'reports:%' AND json_extract(v,'$[#-1]')<?)",now(),now()-3600)
      this.exec("DELETE FROM state WHERE k LIKE 'fight:%' AND json_extract(v,'$.end')<?",now())
+     this.exec("DELETE FROM state WHERE (k LIKE 'draft:%' OR k LIKE 'published:%' OR k LIKE 'input:%') AND json_extract(v,'$.end')<?",now())
      this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
      this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now())
    }
@@ -156,14 +157,15 @@ export class Engine {
    }
    if(chat<0&&!m.query&&(cfg.dest||cfg.joined==='home')){
      const block=blocked(m,cfg)
-     if(block)return this.start({id,m,block})
+     if(block&&!minor(t))return this.start({id,m,block})
      if(enabled(cfg,'clean'))await remember(this,m)
    }
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
    const query=m.query,cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'draft'}})
    if(chat===uid&&m.chat_shared)return this.start({id,m,cmd:{cmd:'shared'}})
-   if(chat===uid&&!m.edited&&!query&&t&&!cmd&&this.get('input:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'input'}})
+   if(chat===uid&&!m.edited&&!query&&t&&!['menu','start'].includes(cmd?.cmd)&&this.get('input:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'input'}})
    if(!m.edited&&!m.forward_origin&&chat===uid&&String(uid)===String(this.env.OWNER_ID)&&url&&/^(обновить связь|оновити зв’язок|refresh connection)$/iu.test(m.text))return this.start({id,m,url})
    if(this.env.BILLING!=='1'&&['plan','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
 
@@ -173,7 +175,10 @@ export class Engine {
    }
    const plan=chat>0||cfg.free||this.env.BILLING!=='1'||!this.env.SUPPORT||Math.max(cfg.end||0,cfg.trial||0)>ts
    if(query&&!plan&&!/^(review:|locale:|c:)/.test(m.data))return
-   if(query)return this.start({id,m,cmd:{cmd:'callback'}})
+   if(query){
+     if(chat<0&&/^(policy:|powers$|locale:)/.test(m.data))await this.refreshMenu(chat,m.message_id)
+     return this.start({id,m,cmd:{cmd:'callback'}})
+   }
    if(!plan&&!['plan','link','id','unlink','help','settings','language','locale','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
    if(cmd?.cmd==='ignore')return
    if(m.sticker&&chat>0&&String(uid)===String(this.env.OWNER_ID)&&!m.forward_origin)return this.start({id,m})
@@ -230,7 +235,7 @@ export class Engine {
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    const addressed=/^(ириска|іриска|iriska),\s*.+/iu.test(t)||linked?.from?.is_bot&&String(linked.from.id)===String(this.env.BOT_ID)
    action.pair=pair(this,m,cfg)
-   const type=action.pair?'fight':addressed&&!m.forward_origin&&cfg.ai!==null?'talk':cfg.ai&&(hit||suspect(t)||screen(m)||w.fresh[uid])?'mod':null
+   const type=action.pair?'fight':addressed&&!m.forward_origin&&cfg.ai!==null?'talk':(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
@@ -321,9 +326,16 @@ export class Engine {
    const cfg=this.cfg(chat),delay=cfg.timers?.[kind]??delays[kind]
    if(!delay||!enabled(cfg,'timers')||this.get('dest:'+chat))return
    const q=this.get('cleanup',{}),room=q[chat]??={}
-   for(const id of ids)if(id>0)room[id]=[now()+delay,stamp+172800]
+   for(const id of ids)if(id>0)room[id]=[now()+delay,stamp+172800,kind==='menu'?ids[0]:0]
    this.set('cleanup',q)
    await this.schedule(now()+delay)
+ }
+ async refreshMenu(chat,mid){
+   const q=this.get('cleanup',{}),room=q[chat]
+   if(!room?.[mid]?.[2])return
+   const delay=this.cfg(chat).timers?.menu??delays.menu
+   for(const row of Object.values(room))if(row[2]===mid&&delay)row[0]=now()+delay
+   this.set('cleanup',q)
  }
  async cleanup(){
    const queue=this.get('cleanup',{})

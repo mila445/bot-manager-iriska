@@ -1,3 +1,4 @@
+import {posts} from './posts.mjs'
 import {fight,sanction,undoFight} from './fights.mjs'
 import {sticker,resolveSticker} from './stickers.mjs'
 import {top,discount} from './top.mjs'
@@ -16,7 +17,6 @@ const now=()=>Math.floor(Date.now()/1000)
 const button=(text,callback_data)=>({text,callback_data})
 const keyboard=(...inline_keyboard)=>({reply_markup:{inline_keyboard}})
 const choose=(lang,ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
-const admin=(a,right='can_restrict_members')=>a.status==='creator'||a.status==='administrator'&&a[right]===true
 const present=a=>a.status==='member'||a.status==='restricted'&&a.is_member
 const safe=n=>Number.isSafeInteger(+n)&&+n>0
 const names=Object.values(labels)
@@ -25,9 +25,9 @@ function api(db,j){
  let n=0
  j.calls??={}
  return async(method,params)=>{
-   const read=method.startsWith('get'),slot=read?'':String(n++)+method
+   const read=method.startsWith('get'),slot=read?'':j.draft?.step==='publish'?params.chat_id+':'+method:String(n++)+method
    if(slot&&Object.hasOwn(j.calls,slot))return j.calls[slot]
-   if(['sendMessage','forwardMessage','forwardMessages','sendSticker'].includes(method))db.gate(params.chat_id)
+   if(['sendMessage','forwardMessage','forwardMessages','sendSticker','sendPhoto','sendVideo'].includes(method))db.gate(params.chat_id)
    if(!read){j.inFlight=method;db.persist(j)}
    const r=await db.tg(method,params)
    delete j.inFlight
@@ -40,9 +40,10 @@ function api(db,j){
    if(!read){
      j.calls[slot]=r.result?.message_id?{message_id:r.result.message_id}:r.result??true
      db.persist(j)
+     if(method==='editMessageText'&&params.chat_id<0)await db.refreshMenu(params.chat_id,params.message_id)
      if(['sendMessage','sendSticker'].includes(method)&&params.chat_id===j.m?.chat.id&&params.chat_id<0){
        const kind=j.ttl||(j.type==='talk'?'talk':j.cmd?.cmd==='play'?'play':mods.includes(j.cmd?.cmd)?'penalty':params.reply_markup?'menu':'reply')
-       if(kind!=='keep')await db.track(params.chat_id,kind,[r.result.message_id,j.cmd&&!j.m.query?j.m.message_id:null],j.m.date)
+       if(kind!=='keep')await db.track(params.chat_id,kind,[r.result.message_id,(j.cmd||j.type==='talk')&&!j.m.query?j.m.message_id:null],j.m.date)
      }
    }
    return r.result
@@ -60,12 +61,13 @@ export async function execute(db,j){
  const chat=m.chat.id,actor=m.from?.id,mid=m.message_id,uid=m.sender_chat?.id||actor
  const priv=m.chat.type==='private'&&chat===actor&&!m.via_bot&&!m.forward_origin
  const developer=priv&&String(actor)===String(env.OWNER_ID)
- const cfg=db.cfg(chat),cmd=j.cmd||{},lang=db.get('lang:'+actor,cfg.lang||'ru')
+ const cfg=db.cfg(chat),cmd=j.cmd||{},lang=cfg.lang||db.get('lang:'+actor,'ru')
  const tr=(...args)=>choose(lang,...args)
  const member=(c,u)=>call('getChatMember',{chat_id:c,user_id:u})
  const owner=async(c=chat,u=actor)=>(await member(c,u)).status==='creator'
  const valid=async(c,d,o)=>{
-   if(!o||!d||c===d||!await owner(c,o))return false
+   const invited=creator(db,o)&&db.cfg(c).joined==='home'
+   if(!o||!d||c===d||!invited&&!await owner(c,o))return false
    const info=await call('getChat',{chat_id:d})
    return ['group','supergroup'].includes(info.type)&&!info.username&&await owner(d,o)
  }
@@ -85,6 +87,7 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review}
+ if(priv&&(j.draft||cmd.cmd==='draft'||m.data?.startsWith('p:')))return posts(ctx)
  if(j.vision||cmd.cmd==='stickerRule')return sticker(ctx)
  if(j.sanction)return sanction(ctx)
  if(j.type==='fight')return fight(ctx)
@@ -94,7 +97,7 @@ export async function execute(db,j){
  if(cmd.cmd==='clean'&&chat<0)return clear(ctx)
  if(cmd.cmd==='home'||priv&&(m.data?.startsWith('w:')||m.chat_shared||['start','menu'].includes(cmd.cmd)&&db.get('wizard:'+actor)))return wizard(ctx)
  if(cmd.cmd==='greet'||m.data==='welcomeRules')return welcome(ctx)
- if(priv&&(cmd.cmd==='start'||cmd.cmd==='menu'||m.data?.startsWith('m:')))return menu(ctx)
+ if(priv&&(['start','menu','keyboard'].includes(cmd.cmd)||m.data?.startsWith('m:')))return menu(ctx)
  if(priv&&cmd.cmd==='input'){
    const input=db.get('input:'+actor)
    if(!input||rank(db,input.c,actor)!==6)return
@@ -118,6 +121,7 @@ export async function execute(db,j){
  }
  if(chat<0){
    if(cmd.cmd==='assign'){
+     if(level<4)return
      const target=cmd.target||m.reply_to_message?.from?.id
      if(!target||m.reply_to_message?.from?.is_bot||m.reply_to_message?.sender_chat||cmd.down!==(cmd.n<rank(db,chat,target)))return
      const a=await member(chat,target)
@@ -182,7 +186,7 @@ export async function execute(db,j){
    if(op==='warns')return send(tr('Варны','Попередження','Warnings')+' · '+target+' · '+db.get(wk,[]).length)
    if(op==='mute'&&(!Number.isInteger(seconds)||seconds<60||seconds>31536000))return
    if(!await valid(c,dest,policy.owner))return
-   if(!j.applied&&db.cfg(c).dest!==dest)return
+   if(!j.applied&&(db.cfg(c).dest!==dest||by&&!await allowed(db,member,c,by,op,target)))return
    const undo=op.startsWith('un')
    if(!undo&&!task.logged)await forward(c,dest,id)
    if(!j.started&&!j.applied&&m.date&&now()-m.date>300)return
@@ -242,7 +246,7 @@ export async function execute(db,j){
      try{evidence=await forward(chat,room,mid)}
      catch(e){if(!j.minor||!e.permanent)throw e}
    }
-   const lang=cfg.policy?.lang||db.get('lang:'+cfg.owner,'ru')
+   const lang=cfg.lang||cfg.policy?.lang||db.get('lang:'+cfg.owner,'ru')
    const loc=(...args)=>choose(lang,...args)
    const buttons=[[[loc('✓ Пропустить','✓ Пропустити','✓ Skip'),'skip']]]
    if(target){

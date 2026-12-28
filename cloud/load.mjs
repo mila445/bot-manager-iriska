@@ -8,7 +8,7 @@ f.e.pace=true
 if(full)f.env.AI={}
 Date.now=()=>at
 const times=[],profile={Worker:0,DO:0,AI:0,alarms:0,telegram:0,peak:0,maxCalls:0}
-for(const c of [-1001,-1003])f.e.save(c,{owner:1,dest:c-1,ai:'review',flags:full?{top:true,links:true,forwards:true,stickers:true,fights:true,welcome:true}:undefined,policy:{
+for(const c of [-1001,-1003])f.e.save(c,{owner:1,dest:c-1,ai:'review',abuse:full,fightAuto:full,flags:full?{top:true,links:true,forwards:true,stickers:true,fights:true,welcome:true}:undefined,policy:{
  flood:[4,1,'review'],spam:[4,20,'review'],raid:[8,20,'review'],rules:[['word','казино','review']]}})
 async function drain(){
  if(f.storage.alarm&&f.storage.alarm<=at){

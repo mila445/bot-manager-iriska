@@ -21,6 +21,7 @@ async function changed(db,c,x){
 }
 export async function count(db,cfg,m,cmd,hit){
  if(!enabled(cfg,'top')||m.edited||m.sender_chat||m.from?.is_bot||!m.from||cmd||hit&&/^(delete|mute)/.test(hit.action))return
+ if(/^(ириска|іриска|iriska),\s*.+/iu.test(m.text)||m.reply_to_message?.from?.is_bot&&String(m.reply_to_message.from.id)===String(db.env.BOT_ID))return
  if(!['text','sticker','photo','video','video_note','animation','audio','voice','document','contact','poll','location','dice','game','venue'].some(k=>m[k]))return
  const c=m.chat.id,x=board(db,c),u=m.from.id
  if(m.media_group_id){
