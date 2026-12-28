@@ -5,6 +5,7 @@ export function rank(db,c,id,cfg=db.cfg(c)){
 export const can=(a,b,op)=>a>b&&a>=({mute:2,unmute:2,warn:3,unwarn:3,warns:2,skip:2,wrong:2,view:2}[op]??5)
 export async function allowed(db,member,c,id,op,target){
  const cfg=db.cfg(c),r=rank(db,c,id,cfg),b=rank(db,c,target,cfg)
+ if(cfg.access?.[op]!=null)return r>=cfg.access[op]&&r>b
  if(r||cfg.ranks||cfg.migrated||creator(db,id)||cfg.ranks?.[id])return can(r,b,op)
  const a=await member(c,id)
  return !b&&(a.status==='creator'||a.status==='administrator'&&a[op==='delete'?'can_delete_messages':'can_restrict_members'])

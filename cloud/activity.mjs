@@ -37,6 +37,9 @@ export function initPeople(db){
  db.exec(`CREATE TABLE IF NOT EXISTS people(c INTEGER,u INTEGER,since INTEGER DEFAULT 0,total INTEGER DEFAULT 0,
    warns INTEGER DEFAULT 0,mutes INTEGER DEFAULT 0,kicks INTEGER DEFAULT 0,bans INTEGER DEFAULT 0,
    heat REAL DEFAULT 0,day INTEGER DEFAULT 0,PRIMARY KEY(c,u)) WITHOUT ROWID`)
+ const columns=db.exec('PRAGMA table_info(people)').map(x=>x.name)
+ if(!columns.includes('lastSeen'))db.exec('ALTER TABLE people ADD COLUMN lastSeen INTEGER DEFAULT 0')
+ if(!columns.includes('nickname'))db.exec('ALTER TABLE people ADD COLUMN nickname TEXT')
  if(!db.get('historyImported')){
    db.exec(`INSERT OR IGNORE INTO people(c,u,warns)
      SELECT CAST(substr(k,6,instr(substr(k,6),':')-1) AS INTEGER),CAST(substr(k,6+instr(substr(k,6),':')) AS INTEGER),
@@ -45,8 +48,9 @@ export function initPeople(db){
  }
 }
 export function joined(db,c,u,time){
- db.exec(`INSERT INTO people(c,u,since) VALUES(?,?,?)
-   ON CONFLICT(c,u) DO UPDATE SET since=excluded.since WHERE people.since=0`,c,u,time)
+ db.exec(`INSERT INTO people(c,u,since,lastSeen) VALUES(?,?,?,?)
+   ON CONFLICT(c,u) DO UPDATE SET since=CASE WHEN people.since=0 THEN excluded.since ELSE people.since END,
+   lastSeen=max(people.lastSeen,excluded.lastSeen)`,c,u,time,time)
 }
 export function record(db,j,c,target,op){
  if(j.applied||target<0)return
@@ -60,18 +64,18 @@ export const past=(db,c,u)=>db.exec('SELECT * FROM people WHERE c=? AND u=?',c,u
 export function rollover(db,c,x,today){
  const people=Object.entries(x.people).filter(([,r])=>r[1])
  const heat=[]
- for(let i=0;i<people.length;i+=15){
-   const group=people.slice(i,i+15)
+ for(let i=0;i<people.length;i+=10){
+   const group=people.slice(i,i+10)
    const old=new Map(db.exec('SELECT u,day,heat FROM people WHERE c=? AND u IN ('+group.map(()=>'?').join(',')+')',
      c,...group.map(([id])=>+id)).map(r=>[r.u,r]))
-   const rows=group.map(([id,[,n,,since]])=>{
+   const rows=group.map(([id,[name,n,,since,,last]])=>{
      const prev=old.get(+id)
      const h=(prev?cool(prev.heat,x.day-prev.day):0)+n
      heat.push(cool(h,today-x.day))
-     return [c,+id,since?-since:0,n,h,x.day]
+     return [c,+id,since?-since:0,n,h,x.day,last||0,name]
    })
-   db.exec('INSERT INTO people(c,u,since,total,heat,day) VALUES '+rows.map(()=>'(?,?,?,?,?,?)').join(',')+
-     ` ON CONFLICT(c,u) DO UPDATE SET total=total+excluded.total,heat=excluded.heat,day=excluded.day,
+   db.exec('INSERT INTO people(c,u,since,total,heat,day,lastSeen,nickname) VALUES '+rows.map(()=>'(?,?,?,?,?,?,?,?)').join(',')+
+     ` ON CONFLICT(c,u) DO UPDATE SET total=total+excluded.total,heat=excluded.heat,day=excluded.day,lastSeen=max(lastSeen,excluded.lastSeen),nickname=excluded.nickname,
        since=CASE WHEN since=0 THEN excluded.since ELSE since END WHERE people.day<excluded.day`,...rows.flat())
  }
  heat.sort((a,b)=>a-b)

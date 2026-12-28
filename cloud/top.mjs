@@ -62,7 +62,7 @@ export async function count(db,cfg,m,cmd,hit){
  }
  const row=x.people[u]??=['',0,0]
  row[0]=(m.from.first_name||String(u)).replaceAll('@','').slice(0,48)
- row[3]??=m.date;row[4]=m.from.username||null
+ row[5]=Math.max(row[5]||0,m.date);row[3]??=m.date;row[4]=m.from.username||null
  row[1]++;row[2]++
  x.recent.push([m.message_id,u,x.day])
  if(x.recent.length>512)x.recent.shift()

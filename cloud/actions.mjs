@@ -1,3 +1,5 @@
+import {inactive,eligible} from './inactive.mjs'
+import {threshold} from './access.mjs'
 import {ordinary,icon} from './style.mjs'
 import {roster,changeRank} from './team.mjs'
 import {linked} from './person.mjs'
@@ -107,6 +109,7 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
  if(j.ask)return respond(ctx)
  if(priv&&cmd.cmd==='iconInput')return menu(ctx)
  if(priv&&cmd.cmd==='picture'){
@@ -219,6 +222,7 @@ export async function execute(db,j){
        j.gone=true
      }
    })
+   if(j.inactive&&!j.applied&&!eligible(db,c,target,j.inactive.cut))return
    if(!j.started&&!j.applied&&m.date&&now()-m.date>300)return
    j.started=true
    if(warning){
@@ -331,7 +335,9 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(item.inactive)return inactive(ctx,item,op,k)
    if(item.promotion){
+     if(level<threshold(cfg,'assign'))return ack('⛔')
      await ack('✓')
      if(op==='grant')await changeRank({...ctx,cmd:item.promotion},true)
      db.del(k);return
@@ -351,7 +357,7 @@ export async function execute(db,j){
    }
    if(item.rules){
      const group=item.group||chat
-     if(rank(db,group,actor)!==6||!db.get(k))return ack('⛔')
+     if(rank(db,group,actor)<threshold(db.cfg(group),'rules')||!db.get(k))return ack('⛔')
      const current=db.cfg(group)
      if(!working(current)||item.revision!==(current.revision||0))return ack('⛔')
      db.del(k)
@@ -452,7 +458,7 @@ export async function execute(db,j){
  }
  if(chat>=0)return
  if(!['id','link','unlink','ai','rules','guard'].includes(cmd.cmd)&&!m.data?.startsWith('policy:'))return
- if(level!==6||['link','unlink','id'].includes(cmd.cmd)&&!creator(db,actor))return m.query?ack('Только владелец'):undefined
+ if(level<threshold(cfg,m.data?.startsWith('policy:')?'guard':cmd.cmd)||['link','unlink','id'].includes(cmd.cmd)&&!creator(db,actor))return m.query?ack('Только владелец'):undefined
  if(cmd.cmd==='id')return send(tr('Номер группы','Номер групи','Group ID')+' · '+chat)
  if(cmd.cmd==='unlink'){
    cfg.revision=(cfg.revision||0)+1

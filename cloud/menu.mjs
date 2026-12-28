@@ -1,3 +1,4 @@
+import {accessPanel} from './access.mjs'
 import {design,icon} from './style.mjs'
 import {settings} from './warnings.mjs'
 import {working,logRoom} from './journal.mjs'
@@ -97,12 +98,15 @@ export async function menu(ctx){
    if(page)nav.push(b('‹','groups',0,page-1))
    if(list.length>page*8+8)nav.push(b('›','groups',0,page+1))
    if(nav.length)rows.push(nav)
+ }else if(path.startsWith('access')&&level===6){
+   ;({title,body,rows,back}=accessPanel(db,c,cfg,path,b,tr))
  }else if(path==='settings'){
    back='groups';title=escape(cfg.title?cfg.title+' · '+c:c)
    rows=grid(features.filter(f=>f.key!=='ranks').sort((a,b)=>Number(b.key==='reports')-Number(a.key==='reports')).map(f=>{
      const k={reports:'report',warns:'warn'}[f.key],label=tr(...f.name)
      return k?icon(db,k,b(label.slice(label.indexOf(' ')+1),f.key)):b(label,f.key)
    }))
+   if(level===6)rows.unshift([b(tr('🔑 Права команд','🔑 Права команд','🔑 Command access'),'access')])
  }else{
    const [key,act,arg,val]=path.split('.'),f=features.find(x=>x.key===key)
    if(!f||key==='ranks')return expired()
@@ -209,7 +213,7 @@ export async function menu(ctx){
    await ack('✓')
    await call('editMessageText',{chat_id:chat,message_id:mid,text,...extra})
  }else mid=(await send(text,extra)).message_id
- db.set(key,{view:[path.startsWith('pictures.')?'pictures':path,c,page],code,ops,mid,end:time+3600})
+ db.set(key,{view:[path.startsWith('pictures.')?'pictures':path.startsWith('access.')?path.split('.').slice(0,2).join('.'):path,c,page],code,ops,mid,end:time+3600})
  if(lang&&(!m.query||m.data&&prev.ops[+m.data.split(':')[2]][0].startsWith('lang.'))&&!db.get('keyboard:'+actor)){
    await db.start({id:-2000000000000-j.id,m:{chat:m.chat,from:m.from,date:time},cmd:{cmd:'keyboard'}})
  }

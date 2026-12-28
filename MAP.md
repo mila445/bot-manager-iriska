@@ -87,3 +87,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `human.mjs` — короткая справка по правам, ответы на команды и подсказки (hint:ЧАТ). Снять мут, снять бан, правила. `look.mjs` печатает экраны.
 - `team.mjs`, `person.mjs` — Кто админ, Ранги, Повысить, Понизить, Снять, ссылки на людей. online только в памяти, подтверждение через card.
 - `style.mjs`, `style.test.mjs` — Оформление для создателя, icons (набор знаков), iconInput (черновик на 10 минут), повтор без Premium.
+- `access.mjs`, `inactive.mjs`, `access.test.mjs` — Права команд в chat.access. Неактив и Кик неактив используют chat.tracking, people.lastSeen и nickname. Подтверждённая пачка до 50 человек идёт через jobs и moderate.

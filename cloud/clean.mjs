@@ -1,3 +1,4 @@
+import {threshold} from './access.mjs'
 import {working,journal} from './journal.mjs'
 import {enabled} from './features.mjs'
 import {rank} from './ranks.mjs'
@@ -52,7 +53,7 @@ export function flushMedia(db,c){
 export async function clear(ctx,item,op){
  const {db,chat,actor,cmd,tr,card,remove,send,ack,j,valid}=ctx
  const cfg=db.cfg(chat)
- if(rank(db,chat,actor,cfg)<5||!enabled(cfg,'clean')||!working(cfg))return item?ack('⛔'):undefined
+ if(rank(db,chat,actor,cfg)<threshold(cfg,'clean')||!enabled(cfg,'clean')||!working(cfg))return item?ack('⛔'):undefined
  if(!item){
    const rows=(db.media?.get(chat)?.rows||db.get('media:'+chat,[])).filter(x=>x[0]>now()-172800&&x[1]===cmd.kind)
    const n=rows.reduce((a,x)=>a+x[3]-x[2]+1,0)
@@ -65,7 +66,7 @@ export async function clear(ctx,item,op){
  if(op==='skip'){db.del(key);return ack('✓')}
 
  const current=db.get(key)
- if(!current||current.claim&&current.claim!==j.id||rank(db,chat,actor)<5)return ack('⛔')
+ if(!current||current.claim&&current.claim!==j.id||rank(db,chat,actor)<threshold(db.cfg(chat),'clean'))return ack('⛔')
  item.claim=j.id;db.set(key,item)
  await ack('✓')
  if(!j.ids){

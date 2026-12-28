@@ -1,3 +1,4 @@
+import {rank} from './ranks.mjs'
 import {initPeople,joined} from './activity.mjs'
 import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
 import {working} from './journal.mjs'
@@ -167,6 +168,7 @@ export class Engine {
    if(ts-m.date>300||(!m.sender_chat&&m.from?.is_bot&&!m.new_chat_members)||m.is_automatic_forward||
      (m.sender_chat&&m.sender_chat.type!=='channel'))return
    const cfg=this.cfg(chat),w=this.windows.get(chat)||this.get('window:'+chat,{rates:{},seen:[],fresh:{},quiet:{}})
+   if(chat<0&&working(cfg)&&!cfg.tracking){cfg.tracking=ts;this.save(chat,cfg)}
    if(w.seen.includes(id))return this.pending?.get(chat)
    if(chat<0&&working(cfg)&&String(uid)===String(this.env.OWNER_ID)&&m.from.first_name&&cfg.creatorName!==m.from.first_name){
      cfg.creatorName=m.from.first_name.replaceAll('@','')
@@ -221,6 +223,12 @@ export class Engine {
    const active=chat<0&&working(cfg)&&plan
    const linked=m.reply_to_message
    const action={id,m,cmd}
+   const access=cmd?.cmd==='assign'&&cmd.down?'demote':cmd?.cmd==='locale'?'language':cmd?.cmd
+   if(chat<0&&cfg.access?.[access]!=null&&rank(this,chat,uid,cfg)<cfg.access[access])return
+   if(active&&uid&&!m.sender_chat&&(cmd||addressed(t))){
+     // A command counts as a visit but must not inflate the leaderboard.
+     this.exec('UPDATE people SET lastSeen=? WHERE c=? AND u=? AND lastSeen<?',ts,chat,uid,ts-3600)
+   }
    if(cmd?.cmd==='me'){
      if(!this.limit(w,'profile:'+uid,10))return
      save();return this.start(action)
@@ -295,6 +303,7 @@ export class Engine {
    const thread=chat+':'+(m.message_thread_id||0)
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
+   if(named&&rank(this,chat,uid,cfg)<(cfg.access?.ask||0))return
    const ask=named&&question(t,cfg)
    if(ask){
      if(!this.limit(w,'ask:'+uid,5)||!this.limit(w,'ask',60,20))return

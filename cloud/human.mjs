@@ -54,7 +54,7 @@ export async function settingsPrompt(ctx,label){
  const {actor,chat,db,member,send,tr,owner}=ctx
  if(chat>0)return send(tr('Настройки — в меню.','Налаштування — у меню.','Settings are in the menu.'))
  const telegramOwner=await owner()
- if(!telegramOwner&&!await allowed(db,member,chat,actor,'view'))return
+ if(!telegramOwner&&db.cfg(chat).access?.settings==null&&!await allowed(db,member,chat,actor,'view'))return
  const rows=[[link(ctx,chat)]]
  if(telegramOwner)rows.push([{text:label,callback_data:db.cfg(chat).adult?'rp:off':'rp:ask'}])
  return send(tr('Настроим группу в личке.','Налаштуймо групу в приватних.','Let’s set up the group in private.'),markup(rows))
