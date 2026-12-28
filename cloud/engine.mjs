@@ -1,4 +1,4 @@
-import {lifeOn} from './life.mjs'
+import {permitted} from './features.mjs'
 import {rank} from './ranks.mjs'
 import {initPeople,joined} from './activity.mjs'
 import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
@@ -226,11 +226,10 @@ export class Engine {
    const active=chat<0&&working(cfg)&&plan
    const linked=m.reply_to_message
    const action={id,m,cmd}
-   if(cmd?.life&&(!active||!lifeOn(cfg,cmd.life)||cmd.cmd==='thanks'&&!linked)){
+   if(cmd?.life&&(!active||cmd.cmd==='thanks'&&!linked)){
      cmd=null;action.cmd=null
    }
-   const access=cmd?.cmd==='assign'&&cmd.down?'demote':cmd?.cmd==='locale'?'language':cmd?.cmd
-   if(chat<0&&cfg.access?.[access]!=null&&rank(this,chat,uid,cfg)<cfg.access[access])return
+   if(chat<0&&cmd&&!permitted(this,chat,uid,cmd,cfg))return
    if(active&&uid&&!m.sender_chat&&(cmd||addressed(t))){
      // A command counts as a visit but must not inflate the leaderboard.
      this.exec('UPDATE people SET lastSeen=? WHERE c=? AND u=? AND lastSeen<?',ts,chat,uid,ts-3600)
@@ -264,7 +263,8 @@ export class Engine {
    if(!active||(!uid&&!m.sender_chat))return
    const named=addressed(t)&&!m.sender_chat&&!m.forward_origin&&!m.edited
    if(!named&&!m.sender_chat&&!m.new_chat_members&&!m.edited)rememberWriter(this,chat,m.from)
-   const policy=cfg.policy||{}
+   const policy={...cfg.policy}
+   for(const k of ['spam','flood','raid','words'])if(!enabled(cfg,k))delete policy[k==='words'?'rules':k]
    for(const field of ['rates','fresh','quiet'])for(const [k,v] of Object.entries(w[field]))
       if(ts-(Array.isArray(v)?v.at(-1):v)>300)delete w[field][k]
    for(const u of m.new_chat_members||[])if(!u.is_bot){
@@ -309,7 +309,7 @@ export class Engine {
    const thread=chat+':'+(m.message_thread_id||0)
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
-   if(named&&rank(this,chat,uid,cfg)<(cfg.access?.ask||0))return
+   if(named&&!permitted(this,chat,uid,{cmd:'ask'},cfg))return
    const ask=named&&question(t,cfg)
    if(ask){
      if(!this.limit(w,'ask:'+uid,5)||!this.limit(w,'ask',60,20))return
@@ -322,7 +322,7 @@ export class Engine {
      return {type:'world',data}
    }
    action.pair=pair(this,m,cfg)
-   const type=action.pair?'fight':named?'talk':(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
+   const type=action.pair?'fight':named?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])

@@ -146,7 +146,7 @@ export function detect(m,cfg,window,ts){
    if(cfg.raid){
      for(const u of joins)rows.push({t:ts,j:u.id})
      const n=new Set(rows.filter(x=>x.j&&ts-x.t<cfg.raid[1]).map(x=>x.j)).size
-     if(n>=cfg.raid[0])return {action:'review',reason:'Вступления · '+n,raid:true}
+     if(n>=cfg.raid[0])return {section:'raid',action:'review',reason:'Вступления · '+n,raid:true}
    }
    return
  }
@@ -157,6 +157,7 @@ export function detect(m,cfg,window,ts){
  const fp=tiny?null:hash(v),shape=v.length>=8?hash(skeleton(v.replace(/\d+/g,'#')).replace(/[^\p{L}#]/gu,'')):null
  const album=m.media_group_id
  const hit=trigger(m,cfg.rules)
+ if(hit)hit.section='words'
  if(album&&rows.some(x=>x.album===album))return hit
  if(cfg.flood||cfg.spam||cfg.raid)rows.push({t:ts,u:uid,id:mid,fp,shape,album})
  if(hit)return hit
@@ -165,10 +166,10 @@ export function detect(m,cfg,window,ts){
    const [limit,seconds,action]=cfg[k],recent=rows.filter(x=>x.u&&ts-x.t<seconds&&(k==='raid'||x.u===uid))
    const same=recent.filter(x=>k==='flood'||x.fp===fp)
    if(k==='raid'){
-     if(v.length>=8&&new Set(same.map(x=>x.u)).size>=limit)return {raid:true,action:'review',reason:'Рейд'}
+     if(v.length>=8&&new Set(same.map(x=>x.u)).size>=limit)return {section:k,raid:true,action:'review',reason:'Рейд'}
    }else if(same.length>=limit){
-     return {action:m.forward_origin||m.quote||album||m.reply_to_message?'review':action,reason:k+' · '+same.length,series:same.filter(x=>!x.deleted).map(x=>x.id)}
+     return {section:k,action:m.forward_origin||m.quote||album||m.reply_to_message?'review':action,reason:k+' · '+same.length,series:same.filter(x=>!x.deleted).map(x=>x.id)}
    }else if(k==='spam'&&shape&&recent.filter(x=>x.shape===shape).length>=limit)
-     return {action:'review',reason:'Похожие сообщения'}
+     return {section:k,action:'review',reason:'Похожие сообщения'}
  }
 }

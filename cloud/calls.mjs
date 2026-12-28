@@ -78,7 +78,7 @@ export async function decide(ctx,item,op,k){
  x.claim=j.id;db.set(k,x)
  await ack('✓')
  if(op==='ask'){
-   await card(c,tr('Подтвердить бан?','Підтвердити бан?','Confirm ban?'),{staff:true,actor,task:item.task,original:item.card},
+   await card(c,tr('Подтвердить бан?','Підтвердити бан?','Confirm ban?'),{staff:true,section:item.section,actor,task:item.task,original:item.card},
     [[[tr('Забанить','Забанити','Ban'),'yes'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
  }else if(op==='wrong'){
    db.save(c,{...cfg,feedback:[...(cfg.feedback||[]),item.sample].slice(-20)})

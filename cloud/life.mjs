@@ -59,7 +59,8 @@ export function lifeCommand(body,lines){
  if(prize)return {cmd:'draw',life:'draw',value:prize[1]}
 }
 // Ник, девиз и награды нужны профилю, поэтому включены сразу. Остальное включает владелец.
-export const lifeOn=(cfg,k)=>cfg.flags?.[k]??['bio','awards'].includes(k)
+import {enabled as lifeOn} from './features.mjs'
+export {lifeOn}
 const day=t=>new Intl.DateTimeFormat('ru',{timeZone:'Europe/Kyiv'}).format(t*1000)
 const medal=i=>['🥇','🥈','🥉'][i]||'🎖'
 const partner=(c,u)=>'pair:'+c+':'+u

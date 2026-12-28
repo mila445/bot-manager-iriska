@@ -132,18 +132,18 @@ export async function menu(ctx){
      const on=arg==='1'
      ;(cfg.flags??={})[key]=on
      if(defaults[key])policy[key]=on?defaults[key]:null
-     if(key==='ai')cfg.ai=on?'review':null
+     if(key==='ai'){cfg.ai=on?'review':null;if(!on)cfg.abuse=false}
      db.save(c,cfg)
    }
    const fixed=['ranks','penalties','staff','warns','language','access']
-   const on=fixed.includes(key)?true:key==='adult'?!!cfg.adult:defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!logRoom(cfg):key==='words'?!!policy.rules?.length:key==='ranks'?!!cfg.migrated:enabled(cfg,key)
+   const on=enabled(cfg,key)
    title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
    body=describe(f,tr,cfg)
    if(act==='more'||act==='powers'){
      back=key
      body='<blockquote expandable>'+escape(act==='powers'?rights(tr):details(f,tr))+'</blockquote>'
    }else{
-     if(write&&!fixed.includes(key)&&!['rules','log','words','adult'].includes(key))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить',
+     if(write&&!fixed.includes(key)&&!['log','adult'].includes(key)&&(key!=='words'||policy.rules?.length))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить',
        'Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'danger':'success')])
      if(write&&['rules','words','welcome'].includes(key)){
        if(act==='input'){

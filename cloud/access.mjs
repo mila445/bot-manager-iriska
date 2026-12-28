@@ -1,5 +1,5 @@
 import {rankTitles} from './ranks.mjs'
-const commands={
+export const commands={
  mute:[2,'Мут|Мут|Mute'],unmute:[2,'Снять мут|Зняти мут|Unmute'],warn:[3,'Пред|Пред|Warn'],
  unwarn:[3,'Снять пред|Зняти пред|Unwarn'],warns:[2,'Преды|Преди|Warnings'],resetwarns:[5,'Сброс предов|Скинути преди|Reset warnings'],
  kick:[5,'Кик|Кік|Kick'],ban:[5,'Бан|Бан|Ban'],unban:[5,'Снять бан|Зняти бан|Unban'],delete:[5,'Удалить|Видалити|Delete'],

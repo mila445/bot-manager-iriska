@@ -21,7 +21,7 @@ import {wizard,welcome,greeting} from './welcome.mjs'
 import {menu} from './menu.mjs'
 import {say} from './voice.mjs'
 import {creator,rank,allowed,rights} from './ranks.mjs'
-import {updates,enabled} from './features.mjs'
+import {updates,enabled,permitted,source} from './features.mjs'
 import {mods,config,norm} from './rules.mjs'
 import {rp,labels,local} from './catalog.mjs'
 import {proposed} from './ai.mjs'
@@ -106,10 +106,11 @@ export async function execute(db,j){
    if(body.staff)body.markup=keyboard(...rows).reply_markup
    const r=await send(text,{...keyboard(...rows),...extra},c)
    if(body.staff)await db.track(c,ttl===60?'result':'staff',[r.message_id])
-   db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
+   db.set('card:'+j.token,{section:source(j),...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(chat<0&&!j.applied&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
  if(j.lifeReply)return send(j.lifeReply,{parse_mode:'HTML'})
  if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
@@ -128,7 +129,7 @@ export async function execute(db,j){
    return top(ctx)
  }
  if(cmd.cmd==='showRules'){
-   if(cfg.rulesText)return send('📋 '+cfg.rulesText)
+   if(enabled(cfg,'rules')&&cfg.rulesText)return send('📋 '+cfg.rulesText)
    return hint(ctx,tr('Правил пока нет.','Правил поки немає.','No rules yet.'))
  }
  if(j.report)return report(ctx)
@@ -340,6 +341,7 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(!enabled(db.cfg(item.task?.c||chat),item.section))return ack('⏳')
    if(item.life)return life(ctx,item,op,k)
    if(item.inactive)return inactive(ctx,item,op,k)
    if(item.promotion){
@@ -505,6 +507,7 @@ export async function execute(db,j){
    if(['выкл','вимк','off'].includes(mode))cfg.ai=null
    else if(['сам удаляет явное','авто','auto'].includes(mode))cfg.ai='auto'
    else if(['совет','вкл','порада','on','review'].includes(mode))cfg.ai='review'
+   if(cfg.flags)delete cfg.flags.ai
    db.save(chat,cfg)
    return send('🤖 '+(cfg.ai||'off')+' · '+tr('!ИИ совет / !ИИ сам удаляет явное / !ИИ выкл','!ШІ порада / !ШІ авто / !ШІ вимк','!AI review / !AI auto / !AI off'))
  }

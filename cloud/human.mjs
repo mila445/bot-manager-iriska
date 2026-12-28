@@ -126,6 +126,10 @@ export function protection(ctx){
  const policy=spec?config(old,spec):old
  if(!policy)return
  if(spec){
+   for(const key of ['flood','spam','raid','words']){
+     const field=key==='words'?'rules':key
+     if(cfg.flags&&JSON.stringify(policy[field])!==JSON.stringify(old[field]))delete cfg.flags[key]
+   }
    db.save(chat,{...cfg,policy:{...policy,lang:db.get('lang:'+actor,policy.lang||'ru')}})
    const w=db.windows.get(chat)||db.get('window:'+chat)
    if(w){w.rows=[];db.set('window:'+chat,w)}
