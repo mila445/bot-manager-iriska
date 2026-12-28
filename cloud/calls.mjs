@@ -21,6 +21,13 @@ export async function callStaff(ctx,task,options={}){
  const {db,j,chat,tr,card}=ctx,cfg=db.cfg(chat)
  if(!working(cfg))return
  const human=!!options.report,minutes=cfg.reportMinutes||15
+ // Правка сообщения приходит как новое событие. Одно сообщение – один зов, повтор СРОЧНО от того же человека – раз в 10 минут.
+ if(!human&&task.id>0&&!j.called){
+   const key='called:'+chat,seen=db.get(key,[]).filter(x=>now()-x[2]<86400)
+   if(seen.some(([id,who,at])=>id===task.id||j.minor&&who===task.target&&now()-at<600))return
+   seen.push([task.id,j.minor?task.target:0,now()])
+   db.set(key,seen.slice(-100));j.called=true;db.persist(j)
+ }
  if(!human&&!j.minor&&j.mention===undefined){
    const key='calls:'+chat,state=db.get(key,{at:[],tag:0})
    state.at=state.at.filter(x=>now()-x<600)
