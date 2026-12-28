@@ -13,12 +13,22 @@ export function hint(ctx,text){
  const now=Math.floor(Date.now()/1000)
  if(chat<0&&!j.hint){
    const last=db.get(k,{at:0})
-   if(now-last.at<60&&(rank(db,chat,actor)<6||last.commands.includes(j.cmd.cmd)))return
-   db.set(k,{at:now,commands:[...(now-last.at<60?last.commands:[]),j.cmd.cmd]})
+   if(now-last.at<60){
+     if(rank(db,chat,actor)<6||last.commands.includes(j.cmd.cmd))return
+     const status={
+       top:ctx.tr('Топ выключен.','Топ вимкнено.','Top is off.'),
+       showRules:ctx.tr('Правил пока нет.','Правил ще немає.','No rules yet.'),
+       play:ctx.tr('Не выбран участник.','Не обрано учасника.','No member selected.')
+     }[j.cmd.cmd]
+     if(!status)return
+     j.status=status
+     last.commands.push(j.cmd.cmd)
+     db.set(k,last)
+   }else db.set(k,{at:now,commands:[j.cmd.cmd]})
    j.hint=true
  }
  j.ttl='notice'
- return send(text)
+ return send(j.status||text)
 }
 export function roleplay(ctx){
  const {m,cmd,tr,actor,send,db,lang,call,chat}=ctx

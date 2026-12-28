@@ -165,7 +165,7 @@ export class Engine {
    if(ts-m.date>300||(!m.sender_chat&&m.from?.is_bot&&!m.new_chat_members)||m.is_automatic_forward||
      (m.sender_chat&&m.sender_chat.type!=='channel'))return
    const cfg=this.cfg(chat),w=this.windows.get(chat)||this.get('window:'+chat,{rates:{},seen:[],fresh:{},quiet:{}})
-   if(w.seen.includes(id))return
+   if(w.seen.includes(id))return this.pending?.get(chat)
    if(chat<0&&working(cfg)&&String(uid)===String(this.env.OWNER_ID)&&m.from.first_name&&cfg.creatorName!==m.from.first_name){
      cfg.creatorName=m.from.first_name.replaceAll('@','')
      this.save(chat,cfg)
@@ -274,7 +274,8 @@ export class Engine {
      // Concurrent deliveries share a single durable checkpoint before acknowledgement.
      this.pending??=new Map()
      if(!this.pending.has(chat)){
-       this.pending.set(chat,Promise.resolve().then(save).finally(()=>this.pending.delete(chat)))
+       const ready=this.batchDelay?new Promise(resolve=>setTimeout(resolve,this.batchDelay)):Promise.resolve()
+       this.pending.set(chat,ready.then(save).finally(()=>this.pending.delete(chat)))
      }
      await this.pending.get(chat)
    }

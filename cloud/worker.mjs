@@ -40,6 +40,7 @@ export class Iriska {
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(7500)})
     return res.json()
   })
+  this.engine.batchDelay=200
  }
  async fetch(req){
    const x=await req.json()
