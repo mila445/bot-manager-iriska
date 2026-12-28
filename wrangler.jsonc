@@ -1,5 +1,5 @@
 {
-  "name": "iriska-05",
+  "name": "bot-manager-iriska",
   "main": "cloud/worker.mjs",
   "compatibility_date": "2026-06-01",
   "durable_objects": { "bindings": [{ "name": "BOT", "class_name": "Iriska" }] },

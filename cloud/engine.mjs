@@ -1,5 +1,5 @@
 import {parse,norm,detect} from './rules.mjs'
-import {context,suspect,reserve,parseAI} from './ai.mjs'
+import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
 const short=['help','settings','staff','me','plan','language','rp']
 const now=()=>Math.floor(Date.now()/1000)
@@ -176,6 +176,14 @@ export class Engine {
    for(const field of ['rates','fresh','quiet'])for(const [k,v] of Object.entries(w[field]))
       if(ts-(Array.isArray(v)?v.at(-1):v)>300)delete w[field][k]
    for(const u of m.new_chat_members||[])w.fresh[u.id]=ts
+   if(t&&minor(t)){
+     action.minor=true;action.type='mod';action.started=true
+     const data=context([],m,ts,cfg)
+     action.m={chat:{id:chat,type:m.chat.type,has_protected_content:m.chat.has_protected_content},from:{id:uid},sender_chat:m.sender_chat&&{id:m.sender_chat.id},
+       message_id:m.message_id,date:m.date,has_protected_content:m.has_protected_content}
+     if(!cfg.ai||!this.env.AI)return this.start(action)
+     return this.requestAI(action,data)
+   }
    const hit=detect(m,policy,w,m.date||ts)
    const actor=hit?.raid?0:m.sender_chat?.id||uid
    if(hit){
@@ -238,6 +246,10 @@ export class Engine {
        message_id:m.message_id,date:m.date,from:m.from&&{id:m.from.id},sender_chat:m.sender_chat&&{id:m.sender_chat.id},
        message_thread_id:m.message_thread_id,has_protected_content:m.has_protected_content}
    }
+   if(this.pace&&j.hit?.action==='delete'&&!j.m.sender_chat&&!j.m.has_protected_content&&!j.m.chat.has_protected_content&&!j.hit.series){
+     j.batchable=true;j.started=true
+     this.persist(j,1);await this.schedule(now()+1);return
+   }
    this.persist(j)
    await this.schedule(now()+30)
    return this.work(j)
@@ -270,7 +282,17 @@ export class Engine {
  }
  async alarm(){
    await this.run({})
-   for(const row of this.exec("SELECT body FROM jobs WHERE due<=? ORDER BY coalesce(json_extract(body,'$.cmd.cmd')='play',0),due LIMIT 2",now()))await this.work(JSON.parse(row.body))
+   // Merge queued deletes synchronously before any Telegram call. The parent
+   // owns all IDs across retries, including after eviction.
+   const pending=this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.batchable')=1 ORDER BY due,id LIMIT 18",now()).map(r=>JSON.parse(r.body))
+   if(pending.length){
+     const first=pending[0],group=pending.filter(x=>x.m.chat.id===first.m.chat.id&&x.hit.reason===first.hit.reason)
+     delete first.batchable
+     first.batch=group.map(x=>({target:x.m.from.id,id:x.m.message_id}))
+     this.persist(first,0)
+     for(const child of group.slice(1))this.complete(child)
+   }
+   for(const row of this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.batchable') IS NULL ORDER BY coalesce(json_extract(body,'$.cmd.cmd')='play',0),due LIMIT 2",now()))await this.work(JSON.parse(row.body))
    const next=this.exec('SELECT min(due) AS t FROM jobs')[0]?.t
    if(next)await this.schedule(Math.max(now()+1,next))
  }

@@ -41,7 +41,7 @@ export function parse(text='',bot=''){
    let [cmd,lang]=dict.get(head),arg=body.slice(head.length).trim()
    if(arg==='?')arg=''
    if(cmd.includes(' ')){const [c,sub]=cmd.split(' ');cmd=c;arg=(sub+' '+arg).trim()}
-   if(['id','link','leave'].includes(cmd)&&!direct)return
+   if(['id','link','leave','ai','rules'].includes(cmd)&&!direct)return
    if(['kick','unmute','unban','unwarn','warns'].includes(cmd)&&arg&&!/^[1-9]\d{0,15}$/.test(arg))return
    if(cmd==='language'&&arg){
      if(!Object.hasOwn(langs,norm(arg)))return

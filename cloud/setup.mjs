@@ -4,7 +4,7 @@ export async function setup(req,env,allowed,transport=fetch){
  if(!env.SETUP_KEY||env.SETUP_KEY.length<32||env.SETUP_ORIGIN!==origin||
    !origin.startsWith('https://')||!origin.endsWith('.workers.dev')||env.IMPORT_MODE==='1')
    return new Response('',{status:404})
- const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+ const headers={'Cache-Control':'no-store','Referrer-Policy':'same-origin',
    'Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'"}
  if(req.method==='GET')return new Response(
    '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ириска</title><h1>🍬 Ириска 0.5</h1>'+
@@ -13,6 +13,7 @@ export async function setup(req,env,allowed,transport=fetch){
    '<button>Подключить тестовый вебхук</button></form></html>',{headers:{...headers,'Content-Type':'text/html;charset=utf-8'}})
  const reply=(s,status=200)=>new Response(s,{status,headers:{...headers,'Content-Type':'text/plain;charset=utf-8'}})
  if(req.method!=='POST'||req.headers.get('Origin')!==origin)return reply('Недоступно',403)
+ let refusal
  try{
    const form=await req.formData()
    if(form.get('key')!==env.SETUP_KEY||!env.BOT_TOKEN||!env.BOT_USERNAME||
@@ -22,7 +23,12 @@ export async function setup(req,env,allowed,transport=fetch){
      const response=await transport('https://api.telegram.org/bot'+env.BOT_TOKEN+'/'+method,{
        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
      const body=await response.json()
-     if(!body.ok)throw Error()
+     if(!body.ok){
+       refusal=String(body.description||body.error_code||'').replaceAll(env.BOT_TOKEN,'***')
+         .replaceAll(encodeURIComponent(env.BOT_TOKEN),'***').replaceAll(env.WEBHOOK_SECRET,'***')
+         .replaceAll(env.SETUP_KEY,'***').slice(0,500)
+       throw Error()
+     }
      return body.result
    }
    const me=await api('getMe')
@@ -31,5 +37,5 @@ export async function setup(req,env,allowed,transport=fetch){
    await api('setWebhook',{url:origin+'/telegram',secret_token:env.WEBHOOK_SECRET,
      allowed_updates:allowed,drop_pending_updates:false,max_connections:20})
    return reply('Подключено. Удалите SETUP_KEY и SETUP_ORIGIN в Cloudflare. Напишите тестовому боту /start.')
- }catch{return reply('Не удалось подтвердить подключение. Проверьте настройки.',502)}
+ }catch{return reply(refusal?'Telegram · '+refusal:'Не удалось подтвердить подключение. Проверьте настройки.',502)}
 }

@@ -17,7 +17,7 @@ function api(db,j){
  return async(method,params)=>{
    const read=method.startsWith('get'),slot=read?'':String(n++)+method
    if(slot&&Object.hasOwn(j.calls,slot))return j.calls[slot]
-   if(['sendMessage','forwardMessage','sendSticker'].includes(method))db.gate(params.chat_id)
+   if(['sendMessage','forwardMessage','forwardMessages','sendSticker'].includes(method))db.gate(params.chat_id)
    if(!read){j.inFlight=method;db.persist(j)}
    const r=await db.tg(method,params)
    delete j.inFlight
@@ -81,6 +81,26 @@ export async function execute(db,j){
    if(!dest||!safe(target)&&!channel||channel&&target>=0)return
    if(env.BILLING==='1'&&env.SUPPORT&&!policy.free&&Math.max(policy.trial||0,policy.end||0)<=now())return
    if(by&&!admin(await member(c,by),op==='delete'?'can_delete_messages':'can_restrict_members'))return
+   if(j.batch){
+     if(!await valid(c,dest,policy.owner))return
+     // После удаления повторяем только отчёт. До удаления проверяем права заново.
+     const eligible=j.reportOnly?j.deleted:[]
+     if(!j.reportOnly)for(const entry of j.batch){
+       if(policy.policy?.except?.includes(entry.target))continue
+       const a=await member(c,entry.target)
+       if(present(a)&&!a.user?.is_bot)eligible.push(entry)
+     }
+     if(!eligible.length||db.cfg(c).dest!==dest)return
+     j.evidence??=eligible.map(x=>x.id).sort((a,b)=>a-b)
+     const kept=await call('forwardMessages',{chat_id:dest,from_chat_id:c,message_ids:j.evidence})
+     if(kept.length!==j.evidence.length)throw {permanent:true,code:400}
+     if(db.cfg(c).dest!==dest)return
+     j.deleted=eligible.filter(x=>j.evidence.includes(x.id))
+     if(!j.deleted.length)return
+     await remove(c,j.deleted.map(x=>x.id))
+     j.reportOnly=true
+     return send(tr(...actions.delete)+' × '+j.deleted.length+' · '+reason+'\n'+j.deleted.map(x=>x.target+' · #'+x.id).join('\n'),{},dest)
+   }
    if(channel){
      if(!['delete','ban'].includes(op)||target===c||(await call('getChat',{chat_id:c})).linked_chat_id===target)return
    }else if(!j.applied){
@@ -97,7 +117,7 @@ export async function execute(db,j){
    if(!j.applied&&db.cfg(c).dest!==dest)return
    const undo=op.startsWith('un')
    if(!undo&&!task.logged)await forward(c,dest,id)
-   if(!j.applied&&m.date&&now()-m.date>300)return
+   if(!j.started&&!j.applied&&m.date&&now()-m.date>300)return
    j.started=true
    const p={chat_id:c,user_id:target}
    if(op==='mute'||op==='unmute'){
@@ -124,14 +144,15 @@ export async function execute(db,j){
      await forward(c,dest,notice.message_id)
      await remove(c,[id,manual,notice.message_id])
    }else{
+     if(op==='delete'||op==='mute'||channel)await remove(c,series||[id])
      await send(report,{},dest)
      if(undo)await send(report,{},c)
-     if(op==='delete'||op==='mute'||channel)await remove(c,series||[id])
    }
  }
  async function review(hit){
    const {action,reason,raid,series}=hit,room=cfg.policy?.room||cfg.dest
    const channel=!!m.sender_chat,target=raid?0:uid
+   if(j.batch)return moderate({c:chat,target,op:'delete',reason})
    if(!cfg.dest||!await valid(chat,room,cfg.owner))return
    if(channel&&(await call('getChat',{chat_id:chat})).linked_chat_id===uid)return
    if(target&&!channel&&!j.started){
@@ -148,7 +169,11 @@ export async function execute(db,j){
    const task={c:chat,id:mid,target,channel,series,reason,thread:m.message_thread_id,revision:cfg.revision||0}
    if(op!=='review'&&!raid&&!m.has_protected_content&&!m.chat.has_protected_content)
      return moderate({...task,op,seconds:+len*60||0})
-   const evidence=target&&!m.has_protected_content&&!m.chat.has_protected_content?await forward(chat,room,mid):null
+   let evidence
+   if(target&&!m.has_protected_content&&!m.chat.has_protected_content){
+     try{evidence=await forward(chat,room,mid)}
+     catch(e){if(!j.minor||!e.permanent)throw e}
+   }
    const lang=cfg.policy?.lang||db.get('lang:'+cfg.owner,'ru')
    const loc=(...args)=>choose(lang,...args)
    const buttons=[[[loc('✓ Пропустить','✓ Пропустити','✓ Skip'),'skip']]]
@@ -157,7 +182,7 @@ export async function execute(db,j){
      if(!channel)buttons.push([[loc('Варн','Попередження','Warn'),'warn'],[loc('Мут 5 мин','Мут 5 хв','Mute 5 min'),'mute'],[loc('Кик','Кік','Kick'),'kick']])
    }
    if(j.type==='mod')buttons.push([['ИИ ошибся','wrong']])
-   return card(room,'🔎 '+loc('На проверку','На перевірку','Review')+' · '+reason+'\n'+chat+' · '+target+' · #'+mid+(evidence?' · ↗ '+evidence.message_id:''),
+   return card(room,(j.minor?loc('🚨 СРОЧНО','🚨 ТЕРМІНОВО','🚨 URGENT')+' · ':'🔎 ')+loc('На проверку','На перевірку','Review')+' · '+reason+'\n'+chat+' · '+target+' · #'+mid+(evidence?' · ↗ '+evidence.message_id:''),
      {task:{...task,logged:room===cfg.dest&&!!evidence},sample:j.sample},buttons,86400)
  }
  if(m.migrate_to_chat_id){
@@ -181,6 +206,10 @@ export async function execute(db,j){
  }
  if(j.type==='mod'){
    const a=j.result
+   if(j.minor||a?.category==='minor'){
+     j.minor=true
+     return review({action:'review',reason:'minor'})
+   }
    if(a?.category==='safe'&&a.action==='allow'&&!j.hit)return
    const auto=cfg.ai==='auto'&&a?.confidence>=.98&&['ad','scam'].includes(a.category)&&a.action==='delete'&&!j.hit&&!m.quote&&!m.forward_origin
    return review({action:auto?'delete':'review',reason:a?'ИИ · '+a.category+' '+Math.round(a.confidence*100)+'% · '+a.reason+' · '+a.action:'ИИ недоступен · нужна проверка'})
@@ -220,6 +249,15 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(item.rules){
+     if(!await owner()||!db.get(k))return ack('⛔')
+     const current=db.cfg(chat)
+     if(current.owner!==actor||!current.dest||item.revision!==(current.revision||0))return ack('⛔')
+     db.del(k)
+     if(op==='save')db.save(chat,{...current,rulesText:item.rules})
+     await ack('✓')
+     return call('editMessageText',{chat_id:chat,message_id:mid,text:'📋 '+(op==='save'?item.rules:current.rulesText||'—')})
+   }
    const task=item.task,c=task.c
    if(!admin(await member(c,actor),op==='delete'?'can_delete_messages':'can_restrict_members'))return ack('Недостаточно прав.')
    const settings=db.cfg(c)
@@ -348,8 +386,10 @@ export async function execute(db,j){
  }
  if(!cfg.dest||cfg.owner!==actor)return send(tr('Подключите журнал','Підключіть журнал','Connect the log first'))
  if(cmd.cmd==='rules'){
-   if(arg)db.save(chat,{...cfg,rulesText:arg.slice(0,300)})
-   return send('📋 '+(arg.slice(0,300)||cfg.rulesText||'—'))
+   if(!arg)return send('📋 '+(cfg.rulesText||'—'))
+   const rules=arg.slice(0,300)
+   return card(chat,'📋 '+rules,{rules,actor,revision:cfg.revision||0},
+     [[[tr('Сохранить','Зберегти','Save'),'save'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
  }
  if(cmd.cmd==='ai'){
    let mode=norm(arg)
@@ -357,7 +397,7 @@ export async function execute(db,j){
    else if(['сам удаляет явное','авто','auto'].includes(mode))cfg.ai='auto'
    else if(['совет','вкл','порада','on','review'].includes(mode))cfg.ai='review'
    db.save(chat,cfg)
-   return send('🤖 '+(cfg.ai||'off')+' · '+tr('ИИ совет / ИИ сам удаляет явное / ИИ выкл','ШІ порада / ШІ авто / ШІ вимк','AI review / AI auto / AI off'))
+   return send('🤖 '+(cfg.ai||'off')+' · '+tr('!ИИ совет / !ИИ сам удаляет явное / !ИИ выкл','!ШІ порада / !ШІ авто / !ШІ вимк','!AI review / !AI auto / !AI off'))
  }
  let spec=arg
  if(m.query){
