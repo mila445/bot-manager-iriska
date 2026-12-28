@@ -1,10 +1,11 @@
+import {person} from './person.mjs'
 import {allowed} from './ranks.mjs'
 import {escape} from './menu.mjs'
 import {working} from './journal.mjs'
 const now=()=>Math.floor(Date.now()/1000)
 async function tags({db,call,chat},cfg){
  const staff={...cfg.ranks}
- if(!cfg.migrated){
+ if(!cfg.migrated&&!cfg.ranks){
    for(const {user} of await call('getChatAdministrators',{chat_id:chat})){
      if(user?.id&&!user.is_bot&&!staff[user.id])staff[user.id]={n:2,name:user.first_name}
    }
@@ -13,7 +14,7 @@ async function tags({db,call,chat},cfg){
  if(owner&&!cfg.resigned)staff[owner]={n:6,name:cfg.creatorName||staff[owner]?.name||'👑'}
  else delete staff[owner]
  return Object.entries(staff).filter(([,v])=>v.n>=2).sort((a,b)=>b[1].n-a[1].n).slice(0,20)
-   .map(([id,v])=>'<a href="tg://user?id='+id+'">'+escape((v.name||id).slice(0,50))+'</a>').join(', ')
+   .map(([id,v])=>person(id,(v.name||id).slice(0,50))).join(', ')
 }
 export async function callStaff(ctx,task,options={}){
  const {db,j,chat,tr,card}=ctx,cfg=db.cfg(chat)
@@ -30,10 +31,10 @@ export async function callStaff(ctx,task,options={}){
  }
  const flag=tr('🚩 Жалоба','🚩 Скарга','🚩 Report')
  const urgent=tr('🚨 СРОЧНО · риск для ребёнка','🚨 ТЕРМІНОВО · ризик для дитини','🚨 URGENT · child safety')
- const title=human?flag+tr(' · Автор: ',' · Автор: ',' · Author: ')+(task.name||task.target):
+ const title=human?flag+tr(' · Автор: ',' · Автор: ',' · Author: ') +person(task.target,task.name):
    j.minor?urgent:tr('🔎 Глянь','🔎 На перевірку','🔎 Check this')+' · '+task.reason
  const mention=human||j.minor||j.mention?await tags(ctx,cfg):''
- const text=escape(title)+(mention?'\n'+mention:'')
+ const text=(human?title:escape(title))+(mention?'\n'+mention:'')
  const view=[tr('👀 Смотрю','👀 Дивлюсь','👀 Looking'),'view']
  const skip=[tr('✅ Всё ок','✅ Усе добре','✅ OK'),'skip']
  const mute=[tr('Мут ','Мут ','Mute ')+minutes+tr(' мин',' хв',' min'),'mute']

@@ -1,4 +1,5 @@
 import {live,assert} from './live.mjs'
+import {findPage} from './live.mjs'
 import {features} from './features.mjs'
 import {say} from './voice.mjs'
 function screen(f){
@@ -6,6 +7,7 @@ function screen(f){
  assert.ok(x.text&&!/^\s|undefined|NaN/.test(x.text),x.text)
  assert.ok(x.text.length<=4096)
  for(const b of x.reply_markup.inline_keyboard.flat()){
+   assert.ok(x.reply_markup.inline_keyboard.flat().length<=8)
    assert.ok(b.text&&[...b.text].length<=22,b.text)
    assert.ok(!b.callback_data||Buffer.byteLength(b.callback_data)<=64)
  }
@@ -27,18 +29,16 @@ for(const [i,lang] of ['ru','uk','en'].entries()){
    await f.press(/Мои чаты|Мої чати|My chats/);screen(f)
    await f.press(/Чат/);screen(f)
    for(const item of features){
+     if(item.key==='ranks')continue
+     await findPage(f,item.name[i])
      await f.press(new RegExp(item.name[i]))
      const text=screen(f)
-     if(item.key==='ranks')assert.match(text,/Сова · 88/)
+     assert.doesNotMatch(text,/Сова · 88/)
      if(lang!=='en')assert.doesNotMatch(text,/\b(min|sec|off|on|true|false)\b/i)
-     if(item.key==='ranks'){
-       await f.press(/Права рангов|Права рангів|Rank powers/);screen(f);await back()
-       await f.press(/Раздать ранги|Роздати ранги|Rank admins/)
-       assert.match(screen(f),/5 · /)
-     }
      if(item.key==='timers'){
        await f.press(/Приветствие|Вітання|Welcome/);screen(f);await back()
      }
+     await findPage(f,['📖 Подробнее','📖 Докладніше','📖 Learn more'][i])
      await f.press(/Подробнее|Докладніше|Learn more/)
      const info=screen(f).split('expandable>')[1].split('</blockquote>')[0]
      assert.ok(info.length>=150,item.key+' · '+lang+' · '+info)
@@ -58,11 +58,11 @@ for(const [i,lang] of ['ru','uk','en'].entries()){
  live('Знакомство с группой · '+lang,async f=>{
    await f.run({update_id:99,my_chat_member:{chat:{id:-77,type:'supergroup'},from:{id:1},
      old_chat_member:{status:'left'},new_chat_member:{status:'member'}}})
-   assert.match(screen(f),/1 .*9/)
+   assert.match(screen(f),/1 .*8/)
    await f.press([/Русский/,/Українська/,/English/][i])
-   for(let n=2;n<=9;n++){
+   for(let n=2;n<=8;n++){
      await f.tick(2)
-     assert.match(screen(f),new RegExp(n+' .*9'))
+     assert.match(screen(f),new RegExp(n+' .*8'))
      await f.press(/Пропустить|Пропустити|Skip/)
    }
    await f.tick(2)

@@ -1,3 +1,4 @@
+import {person,linked} from './person.mjs'
 import {say} from './voice.mjs'
 import {rollover} from './activity.mjs'
 import {addressed} from './ask.mjs'
@@ -61,7 +62,7 @@ export async function count(db,cfg,m,cmd,hit){
  }
  const row=x.people[u]??=['',0,0]
  row[0]=(m.from.first_name||String(u)).replaceAll('@','').slice(0,48)
- row[3]??=m.date
+ row[3]??=m.date;row[4]=m.from.username||null
  row[1]++;row[2]++
  x.recent.push([m.message_id,u,x.day])
  if(x.recent.length>512)x.recent.shift()
@@ -88,7 +89,7 @@ export function top({db,j,chat,actor,tr,send,cmd}){
  const title=cmd.week?tr('Топ недели','Топ тижня','Weekly top'):tr('Топ дня','Топ дня','Daily top')
  if(!list.length)return send(title+'\n'+tr('Топ пока пуст.','Топ поки порожній.','No messages yet.'))
  const pos=list.findIndex(([id])=>+id===actor)+1
- const lines=list.slice(0,10).map(([,row],n)=>(['🥇','🥈','🥉'][n]||n+1+'.')+' '+row[0]+' · '+row[i])
+ const lines=list.slice(0,10).map(([id,row],n)=>(['🥇','🥈','🥉'][n]||n+1+'.')+' '+person(id,row[0],row[4]||true)+' · '+row[i])
  const place=pos?tr('Ты на '+pos+' месте','Ти на '+pos+' місці','Your place: '+pos):tr('Ты пока вне топа','Ти поки поза топом','No rank yet')
- return send([title,...lines,place,say(db,j,'top',tr)].join('\n'))
+ return send('',linked([title,...lines,place,say(db,j,'top',tr)].join('\n')))
 }

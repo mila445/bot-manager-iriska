@@ -1,3 +1,4 @@
+import {person,linked,escape} from './person.mjs'
 import {rp} from './catalog.mjs'
 import {models} from './ai.mjs'
 const name=/(?<![\p{L}\d_@])(?:ириска|іриска|іриско|iriska)(?![\p{L}\d_])/iu
@@ -40,9 +41,9 @@ export function rememberWriter(db,c,u,leave=false){
  db.writers??=db.get('writers',{rooms:{},stamp:0})
  const all=db.writers,rows=all.rooms[c]??=[]
  const i=rows.findIndex(x=>x[0]===u.id)
- if(leave&&i<0||!leave&&i>=0&&i===rows.length-1&&rows[i][1]===u.first_name)return
+ if(leave&&i<0||!leave&&i>=0&&i===rows.length-1&&rows[i][1]===u.first_name&&rows[i][2]===u.username)return
  if(i>=0)rows.splice(i,1)
- if(!leave)rows.push([u.id,u.first_name.slice(0,64)])
+ if(!leave)rows.push([u.id,u.first_name.slice(0,64),u.username])
  if(rows.length>200)rows.shift()
  db.writersDirty=true
  flushWriters(db)
@@ -60,7 +61,7 @@ function guess(db,c,q,tr){
  db.writers??=db.get('writers',{rooms:{},stamp:0})
  const people=db.writers.rooms[c]
  if(!people?.length)return tr('Тут пока тихо, выбрать не из кого.','Тут поки тихо, немає з кого вибрати.','Too quiet here to pick anyone.')
- const n=pick(people)[1].replaceAll('@',''),s=q.phrase
+ const [id,name,user]=pick(people),n=person(id,name.replaceAll('@',''),user||true),s=escape(q.phrase)
  const h=tr('Кто ','Хто ','Who ')+s+'? '
  const l=tr(['Думаю,','Мой выбор —','Ставлю на имя','Моя версия —','Пожалуй,','Подсказывает интуиция —','Барабанная дробь…','Моя ставка —'],
   ['Гадаю,','Мій вибір —','Ставлю на ім’я','Моя версія —','Мабуть,','Інтуїція каже —','Барабанний дріб…','Моя ставка —'],
@@ -155,5 +156,5 @@ export function respond(ctx){
  const {j,tr,send}=ctx
  try{j.answer??=answer(ctx)}
  catch{j.answer=tr('Не достучалась до погоды, спроси позже.','Не отримала прогноз, спитай пізніше.','Couldn’t reach the forecast. Try again later.')}
- return send(j.answer)
+ return j.ask.kind==='who'?send('',linked(j.answer)):send(j.answer)
 }

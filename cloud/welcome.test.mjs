@@ -27,7 +27,7 @@ live('Создатель сохраняет журнал и продолжает
  f.reset();f.chat=1;await f.tick(2)
  await f.send('',1,{chat_shared:{chat_id:-1010,request_id:a.reply_markup.keyboard[0][0].request_chat.request_id}})
  assert.equal(f.e.cfg(c).dest,-1010)
- await f.tick(2);await f.press(/Готово/)
+ assert.match(f.last().text,/Приветствие/)
  await f.tick(2);await f.press(/Включить/)
  assert.equal(f.e.cfg(c).flags.welcome,true)
 })

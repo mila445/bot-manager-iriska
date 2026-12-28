@@ -1,4 +1,6 @@
-import {changeRank,help,hint,moderationCommand,protection,roleplay,sanctionText,settingsPrompt,guide} from './human.mjs'
+import {roster,changeRank} from './team.mjs'
+import {linked} from './person.mjs'
+import {help,hint,moderationCommand,protection,roleplay,sanctionText,settingsPrompt,guide} from './human.mjs'
 import {profile,pictures} from './profile.mjs'
 import {record} from './activity.mjs'
 import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
@@ -14,7 +16,7 @@ import {clear,enforce} from './clean.mjs'
 import {wizard,welcome,greeting} from './welcome.mjs'
 import {menu} from './menu.mjs'
 import {say} from './voice.mjs'
-import {creator,rank,allowed,roster,rights} from './ranks.mjs'
+import {creator,rank,allowed,rights} from './ranks.mjs'
 import {updates,enabled} from './features.mjs'
 import {mods,config,norm} from './rules.mjs'
 import {rp,labels,local} from './catalog.mjs'
@@ -143,7 +145,7 @@ export async function execute(db,j){
  }
  if(chat<0){
    if(cmd.cmd==='assign')return changeRank(ctx)
-   if(cmd.cmd==='ranks')return send(roster(db,chat,tr).slice(0,4096),keyboard([button(tr('Что даёт ранг','Права рангу','Rank powers'),'powers')]))
+   if(['ranks','staff'].includes(cmd.cmd))return roster(ctx)
    if(m.data==='powers')return ack(rights(tr))
    if(cmd.cmd==='resign'&&level)return card(chat,say(db,j,'resign',tr),{actor,resign:true},[[[tr('Уйти','Піти','Resign'),'resign'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
    if(cmd.cmd==='restore'&&creator(db,actor)){db.save(chat,{...cfg,resigned:false});return send('🎖 6')}
@@ -184,7 +186,7 @@ export async function execute(db,j){
      await remove(c,j.deleted.map(x=>x.id))
      j.reportOnly=true
      const note=tr(...actions.delete)+' × '+j.deleted.length+' · '+reason+'\n'+j.deleted.map(x=>identity(policy,x.target,x.name)).join(', ').slice(0,3400)
-     return journal(ctx,c,d=>send(note,{},d))
+     return journal(ctx,c,d=>send('',linked(note),d))
    }
    if(channel){
      if(!['delete','ban'].includes(op)||target===c||(await call('getChat',{chat_id:c})).linked_chat_id===target)return
@@ -192,7 +194,7 @@ export async function execute(db,j){
      const a=await member(c,target)
      if(a.user?.is_bot)return
      task.name||=(m.from?.id===target&&m.from.first_name)||a.user?.first_name
-     if(['creator','administrator'].includes(a.status))return by?send(tr('Не могу наказать админа Telegram','Не можу покарати адміна Telegram','I can’t punish a Telegram admin')):undefined
+     if(['creator','administrator'].includes(a.status))return by?send(tr('Он админ Telegram, сначала сними там','Спершу зніми права адміна Telegram','Remove their Telegram admin rights first')):undefined
      if(op==='ban'?!['member','restricted','left'].includes(a.status):
         op==='unban'?!['member','kicked','left'].includes(a.status):op==='unmute'?!['member','restricted'].includes(a.status):
         op!=='warns'&&!present(a))return
@@ -244,15 +246,15 @@ export async function execute(db,j){
    const text=entry(ctx,task,label,info.extra)
    if(warning){
      if(task.op==='warn'&&!j.warning.third)await warningCard(ctx,task,info.text)
-     else await send(info.text,{},c)
+     else await send('',linked(info.text),c)
    }else if(manual||undo||j.sanction){
-     await send(sanctionText(task,ctx),thread?{message_thread_id:thread}:{},c)
+     await send('',{...linked(sanctionText(task,ctx)),...(thread?{message_thread_id:thread}:{})},c)
    }
    if(!undo&&(manual||op==='delete'||op==='mute'||channel))await remove(c,series||[id])
    await journal(ctx,c,d=>{
-     if(!j.sanction)return send(text,{},d)
+     if(!j.sanction)return send('',linked(text),d)
      const wrong=tr('ИИ ошибся','ШІ помилився','AI was wrong')
-     return card(d,text,{undoFight:{c,target,until:j.until}},[[[wrong,'undo']]],seconds)
+     return card(d,text,{undoFight:{c,target,until:j.until}},[[[wrong,'undo']]],seconds,linked(text))
    })
  }
  async function review(hit){
@@ -320,6 +322,11 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(item.promotion){
+     await ack('✓')
+     if(op==='grant')await changeRank({...ctx,cmd:item.promotion},true)
+     db.del(k);return
+   }
    if(item.undoFight)return undoFight(ctx,item,k)
    if(item.warning)return warningButton(ctx,item,k,op)
    if(item.staff)return decide(ctx,item,op,k)
@@ -393,10 +400,6 @@ export async function execute(db,j){
  if(cmd.cmd==='locale'){db.set('lang:'+actor,arg);return send(guide((...args)=>choose(arg,...args),0))}
  if(cmd.cmd==='start'||cmd.cmd==='help'||m.data?.startsWith('h:'))return help(ctx)
  if(cmd.cmd==='me')return profile(ctx)
- if(cmd.cmd==='staff'&&chat<0){
-   const staff=await call('getChatAdministrators',{chat_id:chat})
-   return send(staff.filter(x=>!x.is_anonymous).map(x=>(x.status==='creator'?'👑 ':'• ')+(x.user.username?'@'+x.user.username:x.user.first_name)).join('\n')||'—')
- }
  if(cmd.cmd==='settings'){
    const label=cfg.adult?tr('☑ Отключить РП 18+','☑ Вимкнути РП 18+','☑ Disable 18+ RP'):tr('☐ Включить РП 18+','☐ Увімкнути РП 18+','☐ Enable 18+ RP')
    return settingsPrompt({...ctx,owner},label)

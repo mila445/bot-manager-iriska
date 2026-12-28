@@ -17,3 +17,11 @@ export function live(name,fn){
    await fn(f)
  })
 }
+export async function findPage(f,label){
+ for(let i=0;i<30;i++){
+   const keys=f.calls.findLast(x=>x.reply_markup?.inline_keyboard).reply_markup.inline_keyboard.flat()
+   if(keys.some(x=>x.text===label))return
+   await f.press(/Далее|Далі|Next/)
+ }
+ assert.fail(label)
+}

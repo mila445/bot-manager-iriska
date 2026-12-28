@@ -1,6 +1,6 @@
 import {settings} from './warnings.mjs'
 import {features,enabled} from './features.mjs'
-import {creator,rank,assign,legend,mark} from './ranks.mjs'
+import {creator,rank} from './ranks.mjs'
 import {say} from './voice.mjs'
 import {escape,languages} from './menu.mjs'
 export const greeting=(cfg,names,tr)=>escape((cfg.welcome||tr('Привет, малыш, добро пожаловать в чат','Привіт, малюче, ласкаво просимо до чату',
@@ -51,11 +51,9 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    if(chat!==actor||token!==w.token)return ack('⏳')
    w.token=null;db.set(key,w)
    if(op==='lang')cfg.lang=arg
-   if(op==='rank')assign(db,c,actor,+arg.split('.')[0],+arg.split('.')[1],w.names?.[arg.split('.')[0]])
-   if(op==='migrate')cfg.migrated=true
    if(op==='warn')settings(cfg,tr,()=>null,arg)
    if(op==='flag'){
-     const k=choices[w.step-4]
+     const k=choices[w.step-3]
      ;(cfg.flags??={})[k]=arg==='1'
      if(k==='ai')cfg.ai=arg==='1'?'review':null
    }
@@ -78,7 +76,7 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
  }
  w.token=crypto.randomUUID().slice(0,10)
  const b=(text,op,arg='')=>({text,callback_data:['w',w.token,op,arg].join(':')})
- const step=tr('Шаг ','Крок ','Step ')+(w.step+1)+tr(' из ',' із ',' of ')+'9\n'
+ const step=tr('Шаг ','Крок ','Step ')+(w.step+1)+tr(' из ',' із ',' of ')+'8\n'
  let text='',rows=[]
  if(!w.step){text='🌐 Мова групи · Язык группы · Group language';rows=languages.map((x,i)=>[b(x,'lang',['uk','ru','en'][i])])}
  if(w.step===1){
@@ -101,36 +99,24 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    await send(text,{reply_markup:{keyboard:[[{text:tr('📒 Журнал','📒 Журнал','📒 Log'),
      request_chat:{request_id:w.request,chat_is_channel:false,chat_has_username:false,bot_is_member:true}}],[{text:'🍬 Меню'}]],resize_keyboard:true}},actor)
  }
- if(w.step===3){
-   text=tr('Раздай ранги. «Готово» заменит права админов рангами.','Признач ранги. «Готово» замінить права адмінів рангами.',
-     'Assign ranks. Done switches admins to rank permissions.')
-   const list=await call('getChatAdministrators',{chat_id:c})
-   text+='\n'+legend(tr)
-   w.names={}
-   const current=db.cfg(c)
-   for(const {user} of list)if(user.id&&!user.is_bot&&user.id!==actor){
-     w.names[user.id]=user.first_name
-     rows.push([b([...String(user.first_name||user.id)].slice(0,22).join(''),'check'),
-       ...[1,2,3,4,5].map(n=>b(mark(current,user.id,n),'rank',user.id+'.'+n))])
-   }
-   rows.push([b(tr('Готово','Готово','Done'),'migrate')])
- }
- if(choices[w.step-4]){
-   const feature=features.find(x=>x.key===choices[w.step-4])
+ if(choices[w.step-3]){
+   const feature=features.find(x=>x.key===choices[w.step-3])
    text=tr(...feature.name)+'\n'+tr(...feature.info)+'. '+tr(...feature.example)
    rows.push([b(tr('Включить','Увімкнути','Enable'),'flag','1'),b(tr('Выключить','Вимкнути','Disable'),'flag','0')])
  }
- if(w.step===8){
+ if(w.step===7){
    const panel=settings(cfg,tr,(t,x)=>b(t,'warn',x))
    text=panel.text;rows=panel.rows
  }
- if(w.step<9&&w.step!==2)text=step+text
- if(w.step<9){rows.push([b(tr('Пропустить','Пропустити','Skip'),'skip')]);db.set(key,w)}
+ if(w.step<8&&w.step!==2)text=step+text
+ if(w.step<8){rows.push([b(tr('Пропустить','Пропустити','Skip'),'skip')]);db.set(key,w)}
  else{
    db.del(key);db.del('keyboard:'+actor)
    const x=db.cfg(c)
    text='🍬 '+tr('Готово','Готово','Done')+' · '+(x.title?x.title+' · '+c:c)+'\n'+features.filter(f=>choices.includes(f.key)||
      f.key==='log').map(f=>((f.key==='log'?x.dest:enabled(x,f.key))?'✅ ':'❌ ')+tr(...f.name)).join('\n')
+   text+='\n'+tr('Ранги раздаются в чате. Ответь человеку «Повысить 3».','Ранги надають у чаті. Відповідай «Підвищити 3».',
+     'Grant ranks in the chat. Reply with Promote 3.')
    text+='\n'+settings(x,tr,()=>null).text
    text+='\n🔎 '+tr('Сначала проверь список команд в группе. Напиши «Помощь».','Спершу перевір команди в групі. Напиши «Допомога».',
      'Try the commands in the group first. Type Help.')

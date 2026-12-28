@@ -1,7 +1,7 @@
 import {settings} from './warnings.mjs'
 import {working,logRoom} from './journal.mjs'
 import {features,details,enabled,delays} from './features.mjs'
-import {creator,rank,assign,legend,mark,rights,roster} from './ranks.mjs'
+import {creator,rank,rights} from './ranks.mjs'
 import {guide,helpButtons,helpSection} from './human.mjs'
 import {say} from './voice.mjs'
 export const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -19,6 +19,7 @@ export async function menu(ctx){
  }
  const key='menu:'+actor,prev=db.get(key),time=Math.floor(Date.now()/1000)
  let lang=db.get('lang:'+actor),tr=(ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
+ let sheet=0
  let path=lang?'main':'locale',c=0,page=0
  if(cmd.arg==='help'&&lang)path='help'
  const deep=cmd.arg?.match(/^chat_(\d+)$/)
@@ -28,6 +29,10 @@ export async function menu(ctx){
    const [,code,index]=m.data.split(':')
    if(!prev||prev.code!==code||prev.mid!==m.message_id||prev.end<=time||!prev.ops[index])return expired()
    ;[path,c,page]=prev.ops[index]
+   if(path==='sheet'){
+     sheet=page
+     ;[path,c,page]=prev.view
+   }
    db.del(key)
  }
  if(path.startsWith('lang.')){
@@ -88,10 +93,10 @@ export async function menu(ctx){
    if(nav.length)rows.push(nav)
  }else if(path==='settings'){
    back='groups';title=escape(cfg.title?cfg.title+' · '+c:c)
-   rows=grid(features.map(f=>b(tr(...f.name),f.key)))
+   rows=grid(features.filter(f=>f.key!=='ranks').sort((a,b)=>Number(b.key==='reports')-Number(a.key==='reports')).map(f=>b(tr(...f.name),f.key)))
  }else{
    const [key,act,arg,val]=path.split('.'),f=features.find(x=>x.key===key)
-   if(!f)return expired()
+   if(!f||key==='ranks')return expired()
    const write=level>=f.rank||level===6&&isCreator
    if(act&&!['more','powers'].includes(act)&&!write)return expired()
    title=tr(...f.name)
@@ -133,25 +138,6 @@ export async function menu(ctx){
      if(key==='log'&&act==='pick'){
        db.set('wizard:'+actor,{c,step:2})
        return (await import('./welcome.mjs')).wizard({...ctx,m:{...m,query:null}})
-     }
-     if(key==='ranks'){
-       rows.push([b(tr('Права рангов','Права рангів','Rank powers'),'ranks.powers')])
-       if(write){
-         if(act==='done'){cfg.migrated=true;db.save(c,cfg)}
-         if(['admins','set'].includes(act)){
-           const admins=await call('getChatAdministrators',{chat_id:c})
-           if(act==='set')assign(db,c,actor,+arg,+val,admins.find(a=>a.user.id===+arg)?.user.first_name)
-           const current=db.cfg(c)
-           body+='\n'+legend(tr)
-           for(const {user} of admins)if(user.id&&!user.is_bot&&!creator(db,user.id)){
-             rows.push([b(String(user.first_name||user.id).slice(0,14),'ranks.admins'),...[1,2,3,4,5].map(n=>b(mark(current,user.id,n),
-               'ranks.set.'+user.id+'.'+n))])
-           }
-           rows.push([b(tr('Готово','Готово','Done'),'ranks.done')])
-           body+='\n'+tr('«Готово» отключит старые права по админке.','«Готово» вимкне старі права адмінів.','Done disables legacy admin powers.')
-         }else rows.push([b(tr('Раздать ранги','Роздати ранги','Rank admins'),'ranks.admins')])
-       }
-       body+='\n'+escape(roster(db,c,tr).slice(0,3000))
      }
      if(write&&key==='ai'){
        if(act==='abuse'){cfg.abuse=arg==='1';db.save(c,cfg)}
@@ -197,14 +183,24 @@ export async function menu(ctx){
      rows.push([b(tr('📖 Подробнее','📖 Докладніше','📖 Learn more'),key+'.more')])
    }
  }
- if(path!=='main'&&(lang||path!=='locale'))rows.push([main(),close])
+ if(path!=='main'&&(lang||path!=='locale')){
+   const buttons=rows.flat()
+   if(buttons.length>6){
+     const start=sheet*5
+     rows=grid(buttons.slice(start,start+5))
+     const nav=[]
+     if(sheet)nav.push(b(tr('‹ Ранее','‹ Раніше','‹ Previous'),'sheet',c,sheet-1))
+     if(buttons.length>start+5)nav.push(b(tr('Далее ›','Далі ›','Next ›'),'sheet',c,sheet+1))
+     rows.push(nav,[main()])
+   }else rows.push([main(),close])
+ }
  const extra={parse_mode:'HTML',reply_markup:{inline_keyboard:rows}},text='<b>'+title+'</b>\n'+body
  let mid=m.message_id
  if(m.query){
    await ack('✓')
    await call('editMessageText',{chat_id:chat,message_id:mid,text,...extra})
  }else mid=(await send(text,extra)).message_id
- db.set(key,{code,ops,mid,end:time+3600})
+ db.set(key,{view:[path.startsWith('pictures.')?'pictures':path,c,page],code,ops,mid,end:time+3600})
  if(lang&&!db.get('keyboard:'+actor)){
    await db.start({id:-2000000000000-j.id,m:{chat:m.chat,from:m.from,date:time},cmd:{cmd:'keyboard'}})
  }

@@ -151,6 +151,7 @@ export class Engine {
      if(['left','kicked'].includes(next.status)){delete cfg.joined;this.save(chat.id,cfg);return}
      if(cfg.joined||!['left','kicked'].includes(old.status)||!['member','administrator'].includes(next.status))return
      cfg.joined=String(from.id)===String(this.env.OWNER_ID)?'home':'away'
+     if(cfg.joined==='home')cfg.migrated=true
      cfg.title=chat.title;this.save(chat.id,cfg)
      return this.start({id,m:{chat,from},cmd:{cmd:cfg.joined}})
    }
@@ -169,6 +170,11 @@ export class Engine {
    if(chat<0&&working(cfg)&&String(uid)===String(this.env.OWNER_ID)&&m.from.first_name&&cfg.creatorName!==m.from.first_name){
      cfg.creatorName=m.from.first_name.replaceAll('@','')
      this.save(chat,cfg)
+   }
+   if(chat<0&&uid&&!m.query&&!m.edited&&!m.sender_chat&&!m.new_chat_members&&!m.left_chat_member){
+     this.online??=new Map()
+     this.online.set(chat+':'+uid,m.date*1000)
+     if(this.online.size>5000)for(const [k,t] of this.online)if(Date.now()-t>=900000)this.online.delete(k)
    }
    w.seen.push(id);if(w.seen.length>512)w.seen.shift()
    if(this.windows.size>=256&&!this.windows.has(chat))this.windows.delete(this.windows.keys().next().value)

@@ -1,10 +1,11 @@
+import {person,escape} from './person.mjs'
 export const working=cfg=>!!cfg.dest||cfg.joined==='home'
 export const logRoom=cfg=>cfg.flags?.log===false?null:cfg.dest||null
 export const kyiv=t=>new Intl.DateTimeFormat('ru',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',
  hour:'2-digit',minute:'2-digit'}).format(t)
 export function identity(cfg,id,name){
  const label=name||cfg.ranks?.[id]?.name
- return label&&label!==String(id)?label+' · '+id:String(id)
+ return person(id,label)+(label&&label!==String(id)?' · '+id:'')
 }
 export async function broken({db,j,tr},c){
  const k='broken:'+c,owner=db.cfg(c).owner||db.env.OWNER_ID
@@ -30,8 +31,8 @@ export function entry(ctx,task,label,extra){
  const who=by?identity(cfg,by,m.from?.first_name):tr('Ириска','Іриска','Iriska')
  j.stamp??=Date.now()
  return [label,tr('Кого','Кого','Member')+': '+identity(cfg,target,task.name),
-   tr('Кто','Хто','By')+': '+who,reason&&reason!=='—'&&tr('За что','За що','Reason')+': '+reason.slice(0,500),
+   tr('Кто','Хто','By')+': '+who,reason&&reason!=='—'&&tr('За что','За що','Reason')+': '+escape(reason.slice(0,500)),
    reporters&&tr('Жалоба от','Скарга від','Reported by')+': '+reporters,
-   extra,j.gone&&tr('Сообщение уже удалено','Повідомлення вже видалено','Message already deleted'),
+   extra&&escape(extra),j.gone&&tr('Сообщение уже удалено','Повідомлення вже видалено','Message already deleted'),
    tr('Когда','Коли','When')+': '+kyiv(j.stamp)].filter(Boolean).join('\n')
 }

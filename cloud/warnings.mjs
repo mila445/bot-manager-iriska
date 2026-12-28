@@ -1,3 +1,4 @@
+import {person,linked,escape} from './person.mjs'
 import {allowed,rank} from './ranks.mjs'
 const now=()=>Math.floor(Date.now()/1000)
 const week=604800
@@ -83,7 +84,7 @@ export function warningText(ctx,task){
  const more=third?failed?tr('мне не хватает прав','мені бракує прав','I lack permissions'):what:
    rows.length===2?tr('Ещё один, и ','Ще один, і ','One more means ')+what:''
  return {label:label+(third?' · '+more:''),extra:third?rows.map(x=>x.reason.slice(0,150)).join(' · '):'',
-   text:(third?'⛔ ':'⚠️ ')+(task.name||task.target)+', '+label+reason+(more?'. '+more:'')}
+   text:(third?'⛔ ':'⚠️ ')+person(task.target,task.name)+', '+label+escape(reason)+(more?'. '+more:'')}
 }
 export async function warningCard(ctx,task,text){
  const {card,tr,j,db}=ctx
@@ -91,7 +92,7 @@ export async function warningCard(ctx,task,text){
  j.ttl='penalty'
  const body={warning:{c,target,id,name:task.name,revision:db.cfg(c).revision||0}}
  const buttons=[[tr('Снять','Зняти','Remove'),'unwarn'],[tr('Мут','Мут','Mute'),'mute'],[tr('Бан','Бан','Ban'),'ban']]
- await card(c,text,body,[buttons],db.cfg(c).timers?.penalty||3600)
+ await card(c,text,body,[buttons],db.cfg(c).timers?.penalty||3600,linked(text))
 }
 export async function warningButton(ctx,item,k,op){
  const {db,member,actor,ack,j,moderate,call,tr}=ctx,{c,target,revision}=item.warning

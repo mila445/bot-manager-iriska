@@ -1,3 +1,4 @@
+import {person,linked,escape} from './person.mjs'
 import {say} from './voice.mjs'
 import {rank,rankTitles,allowed,assign} from './ranks.mjs'
 import {duration,config,key,trigger} from './rules.mjs'
@@ -32,7 +33,9 @@ export function hint(ctx,text){
 }
 export function roleplay(ctx){
  const {m,cmd,tr,actor,send,db,lang,call,chat}=ctx
- const a=m.from.first_name||actor,b=cmd.target||m.reply_to_message?.from?.first_name||m.reply_to_message?.from?.id
+ const a=person(actor,m.from.first_name)
+ const other=m.reply_to_message?.from
+ const b=cmd.target?person(cmd.target,cmd.target):other&&person(other.id,other.first_name)
  if(!b&&labels[cmd.phrase]!=='обнять')return hint(ctx,tr('Ответь этим словом другу.','Відповідай цим словом другу.','Use this word in a reply.'))
  if(!b)return hint(ctx,tr('Ответь этим словом на сообщение того, кого обнимаешь.',
    'Відповідай цим словом на повідомлення того, кого обіймаєш.','Reply with this word to the person you want to hug.'))
@@ -41,22 +44,10 @@ export function roleplay(ctx){
  const text=cmd.adult?actor+' → '+(cmd.target||m.reply_to_message.from.id)+'\n'+action:hug?tr(a+' и '+b+' крепко обнимаются',
    a+' і '+b+' міцно обіймаються',a+' and '+b+' share a big hug'):
    a+' · '+b+'\n'+action
- return send(phrase.slice(0,space)+' '+text+(cmd.note?'\n💬 «'+cmd.note+'»':'')).then(()=>{
+ return send('',linked(phrase.slice(0,space)+' '+text+(cmd.note?'\n💬 «'+escape(cmd.note)+'»':''))).then(()=>{
    const sticker=db.get('sticker:'+labels[phrase])
    if(sticker)return call('sendSticker',{chat_id:chat,sticker,message_thread_id:m.message_thread_id})
  })
-}
-export async function changeRank({cmd,db,j,m,actor,chat,member,send,tr}){
- if(rank(db,chat,actor)<4)return
- const target=cmd.target||m.reply_to_message?.from?.id
- if(!target||m.reply_to_message?.from?.is_bot||m.reply_to_message?.sender_chat||cmd.down!==(cmd.n<rank(db,chat,target)))return
- const a=await member(chat,target)
- if(!['member','administrator','creator'].includes(a.status)&&!(a.status==='restricted'&&a.is_member)||a.user?.is_bot)return
- const name=(cmd.target?null:j.name)||a.user?.first_name||db.cfg(chat).ranks?.[target]?.name||String(target)
- if(!assign(db,chat,actor,target,cmd.n,name))return
- const title=rankTitles(tr)[cmd.n-1]||tr('участник','учасник','member')
- const phrase=say(db,j,cmd.down?'demote':'promote',tr)
- return send('🎖 '+(phrase.includes('{name}')?phrase.replace('{name}',()=>name)+title.toLowerCase():phrase+' · '+name+' · '+title))
 }
 export async function settingsPrompt(ctx,label){
  const {actor,chat,db,member,send,tr,owner}=ctx
@@ -168,7 +159,7 @@ export async function moderationCommand(ctx,actions){
  return moderate(task)
 }
 export function sanctionText(task,{db,j,tr}){
- const {name,target,op,seconds,reason}=task,n=name||target
+ const {name,target,op,seconds,reason}=task,n=person(target,name)
  const minutes=seconds/60
  const end=minutes%10,teens=minutes%100>=11&&minutes%100<=14
  const unit=teens?2:end===1?0:end>=2&&end<=4?1:2
@@ -183,5 +174,5 @@ export function sanctionText(task,{db,j,tr}){
    ban:op==='ban'&&'⛔ '+say(db,j,op,tr)+' · '+n,
    unban:tr('✅ Бан снят · '+n,'✅ Бан знято · '+n,'✅ Unbanned · '+n)
  }[op]
- return text+(reason&&reason!=='—'?' · '+reason.slice(0,300):'')
+ return text+(reason&&reason!=='—'?' · '+escape(reason.slice(0,300)):'')
 }

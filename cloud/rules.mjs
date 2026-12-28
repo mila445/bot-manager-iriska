@@ -44,7 +44,7 @@ export function parse(text='',bot=''){
    return {cmd:'me',direct,other:['профиль','профіль','profile'].includes(name)}
  }
  if(/^(правила|правила чата|правила чату|rules)$/.test(name))return {cmd:'showRules',direct}
- const special=rankCommand(name)||direct&&cleanCommand(name)
+ const special=!lines.length&&rankCommand(norm(body))||direct&&cleanCommand(name)
  if(special)return {...special,direct}
  const alias=name.replace(/\s+(?:@\w{1,32}|[1-9]\d{0,15})$/,'')
  if(Object.hasOwn(rp,alias)){
