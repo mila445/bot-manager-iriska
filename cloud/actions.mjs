@@ -1,3 +1,5 @@
+import {menu} from './menu.mjs'
+import {say} from './voice.mjs'
 import {creator,rank,allowed,assign,roster,rights} from './ranks.mjs'
 import {updates} from './features.mjs'
 import {duration,mods,config,trigger,norm,key} from './rules.mjs'
@@ -52,7 +54,7 @@ export async function execute(db,j){
  const chat=m.chat.id,actor=m.from?.id,mid=m.message_id,uid=m.sender_chat?.id||actor
  const priv=m.chat.type==='private'&&chat===actor&&!m.via_bot&&!m.forward_origin
  const developer=priv&&String(actor)===String(env.OWNER_ID)
- const cfg=db.cfg(chat),cmd=j.cmd||{},lang=db.get('lang:'+actor,cmd.cmd==='start'?'ru':cmd.lang||'ru')
+ const cfg=db.cfg(chat),cmd=j.cmd||{},lang=db.get('lang:'+actor,cfg.lang||'ru')
  const tr=(...args)=>choose(lang,...args)
  const member=(c,u)=>call('getChatMember',{chat_id:c,user_id:u})
  const owner=async(c=chat,u=actor)=>(await member(c,u)).status==='creator'
@@ -74,10 +76,23 @@ export async function execute(db,j){
    const r=await send(text,keyboard(...rows),c)
    db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
+ const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid}
+ if(priv&&(cmd.cmd==='start'||cmd.cmd==='menu'||m.data?.startsWith('m:')))return menu(ctx)
+ if(priv&&cmd.cmd==='input'){
+   const input=db.get('input:'+actor)
+   if(!input||rank(db,input.c,actor)!==6)return
+   const group=db.cfg(input.c)
+   if(input.key==='rules')return card(chat,'📋 '+m.text.slice(0,300),{actor,rules:m.text.slice(0,300),group:input.c,revision:group.revision||0},[[[tr('Сохранить','Зберегти','Save'),'save']]])
+   if(input.key==='words'){
+     const policy=config(group.policy||{},'trigger word | '+m.text.replaceAll('|','')+' | review')
+     if(!policy)return send('⚠️')
+     db.save(input.c,{...group,policy});db.del('input:'+actor);return send('✓')
+   }
+ }
  const level=rank(db,chat,actor,cfg)
  if(cmd.cmd==='away'){
    j.ttl='keep'
-   try{await send(tr('Помогите, меня украли! Я домой!','Рятуйте, мене викрали! Я додому!','Help, I’ve been kidnapped! Going home!'))}catch(e){if(!e.permanent)throw e}
+   try{await send(say(db,j,'away',tr))}catch(e){if(!e.permanent)throw e}
    return call('leaveChat',{chat_id:chat})
  }
  if(chat<0){
@@ -291,11 +306,13 @@ export async function execute(db,j){
      return ack('✓')
    }
    if(item.rules){
-     if(level!==6||!db.get(k))return ack('⛔')
-     const current=db.cfg(chat)
+     const group=item.group||chat
+     if(rank(db,group,actor)!==6||!db.get(k))return ack('⛔')
+     const current=db.cfg(group)
      if(!current.dest||item.revision!==(current.revision||0))return ack('⛔')
      db.del(k)
-     if(op==='save')db.save(chat,{...current,rulesText:item.rules})
+     if(op==='save')db.save(group,{...current,rulesText:item.rules})
+     if(item.group)db.del('input:'+actor)
      await ack('✓')
      return call('editMessageText',{chat_id:chat,message_id:mid,text:'📋 '+(op==='save'?item.rules:current.rulesText||'—')})
    }
@@ -355,7 +372,7 @@ export async function execute(db,j){
  if(cmd.cmd==='settings'){
    const label=cfg.adult?tr('☑ Отключить РП 18+','☑ Вимкнути РП 18+','☑ Disable 18+ RP'):tr('☐ Включить РП 18+','☐ Увімкнути РП 18+','☐ Enable 18+ RP')
    return send(tr('Журнал · Ириска номер → Ириска журнал НОМЕР\nЗащита · ИИ · Язык','Журнал · /id → /link ID\nЗахист · ШІ · Мова','Log · /id → /link ID\nGuard · AI · Language'),
-     chat<0&&await owner()?keyboard([button(label,cfg.adult?'rp:off':'rp:ask')]):{})
+     chat<0?keyboard([{text:tr('Открыть в личке','У приватні','Open privately'),url:'https://t.me/'+env.BOT_USERNAME+'?start=chat_'+Math.abs(chat)}],...await owner()?[[button(label,cfg.adult?'rp:off':'rp:ask')]]:[]):{})
  }
  if(cmd.cmd==='rp'){
    const list=[...new Set(Object.entries(rp).filter(([,x])=>!x[0]).map(([name,[,phrase]])=>lang==='ru'?labels[phrase]:local[phrase]?.[lang]&&name).filter(Boolean))]

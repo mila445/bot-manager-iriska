@@ -30,6 +30,7 @@ export function parse(text='',bot=''){
  const prefix=/^(?:[!/]\s*|(?:ириска|іриска|iriska),?\s+)/iu
  const direct=prefix.test(line),body=line.replace(prefix,'').trim().replace(/\s+/g,' ')
  const name=norm(body).replace(/\?$/,'')
+ if(/^(🍬 меню|меню|menu)$/u.test(name))return {cmd:'menu'}
  const special=rankCommand(name)
  if(special)return {...special,direct}
  const alias=name.replace(/\s+(?:@\w{1,32}|[1-9]\d{0,15})$/,'')

@@ -1,0 +1,130 @@
+import {features,enabled,delays} from './features.mjs'
+import {creator,rank,assign,rights,roster} from './ranks.mjs'
+import {helpText} from './catalog.mjs'
+import {say} from './voice.mjs'
+export const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+export const languages=['🇺🇦 Українська','🇷🇺 Русский','🇬🇧 English']
+export const groups=(db,id,min=5)=>db.exec("SELECT k,v FROM state WHERE k LIKE 'chat:%'").map(({k,v})=>[+k.slice(5),JSON.parse(v)]).filter(([c,cfg])=>c<0&&(cfg.dest||cfg.joined==='home')&&rank(db,c,id,cfg)>=min)
+const grid=a=>a.reduce((rows,b,i)=>{if(i%2===0)rows.push([]);rows.at(-1).push(b);return rows},[])
+export async function menu(ctx){
+ const {db,j,m,actor,chat,send,call,ack,env,cmd}=ctx
+ const key='menu:'+actor,prev=db.get(key),time=Math.floor(Date.now()/1000)
+ let lang=db.get('lang:'+actor),tr=(ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
+ let path=lang?'main':'locale',c=0,page=0
+ const deep=cmd.arg?.match(/^chat_(\d+)$/)
+ if(deep&&rank(db,-Number(deep[1]),actor)>=5)db.set('open:'+actor,-Number(deep[1]))
+ const expired=()=>ack(tr('Открой меню заново','Відкрий меню знову','Please reopen the menu'))
+ if(m.query){
+   const [,code,index]=m.data.split(':')
+   if(!prev||prev.code!==code||prev.mid!==m.message_id||prev.end<=time||!prev.ops[index])return expired()
+   ;[path,c,page]=prev.ops[index]
+   db.del(key)
+ }
+ if(path.startsWith('lang.')){
+   lang=path.split('.')[1];db.set('lang:'+actor,lang);path='main'
+ }
+ if(path==='main'&&db.get('open:'+actor)){
+   c=db.get('open:'+actor);db.del('open:'+actor);path='settings'
+ }
+ const cfg=db.cfg(c),level=rank(db,c,actor,cfg),isCreator=creator(db,actor)
+ if(c&&level<5)return expired()
+ const ops=[],code=crypto.randomUUID().slice(0,10)
+ const b=(text,to,group=c,n=page,style)=>({text,style,callback_data:'m:'+code+':'+(ops.push([to,group,n])-1)})
+ let title='',body='',rows=[],back=c?'settings':'main'
+ const main=()=>b(tr('‹ Назад','‹ Назад','‹ Back'),back,back==='main'||back==='groups'?0:c)
+ const close=b(tr('✕ Закрыть','✕ Закрити','✕ Close'),'close',0)
+ if(path==='close'){await ack('✓');return call('deleteMessage',{chat_id:chat,message_id:m.message_id})}
+ if(path==='locale'){
+   title='🌐 Мова · Язык · Language'
+   body='Журнал · Налаштування · Settings'
+   rows=languages.map((x,i)=>[b(x,'lang.'+['uk','ru','en'][i])])
+ }else if(path==='main'){
+   title=say(db,j,'hello',tr)
+   if(isCreator)rows.push([{text:tr('➕ В группу','➕ До групи','➕ Add to group'),url:'https://t.me/'+env.BOT_USERNAME+'?startgroup=true',style:'primary'}])
+   rows.push([b(tr('💬 Мои чаты','💬 Мої чати','💬 My chats'),'groups',0,0),b(tr('✍ Сделать пост','✍ Створити допис','✍ Create post'),'post')],
+    [b(tr('📖 Команды','📖 Команди','📖 Commands'),'help'),b(tr('🌐 Язык','🌐 Мова','🌐 Language'),'locale')])
+ }else if(path==='help'){title='🍬';body=escape(tr(...helpText))}
+ else if(path==='groups'){
+   title=tr('Мои чаты','Мої чати','My chats')
+   const list=groups(db,actor)
+   rows=list.slice(page*8,page*8+8).map(([id,x])=>[b('💬 '+String(x.title||id).slice(0,14),'settings',id)])
+   const nav=[]
+   if(page)nav.push(b('‹','groups',0,page-1))
+   if(list.length>page*8+8)nav.push(b('›','groups',0,page+1))
+   if(nav.length)rows.push(nav)
+ }else if(path==='settings'){
+   back='groups';title=escape(cfg.title||c)
+   rows=grid(features.map(f=>b(tr(...f.name),f.key)))
+ }else{
+   const [key,act,arg,val]=path.split('.'),f=features.find(x=>x.key===key)
+   if(!f)return expired()
+   const write=level>=f.rank||level===6&&isCreator
+   if(act&&!['more','powers'].includes(act)&&!write)return expired()
+   title=tr(...f.name)
+   const policy=cfg.policy??={},defaults={spam:[3,15,'review'],flood:[4,1,'review'],raid:[8,20,'review']}
+   if(act==='toggle'){
+     const on=arg==='1'
+     ;(cfg.flags??={})[key]=on
+     if(defaults[key])policy[key]=on?defaults[key]:null
+     if(key==='ai')cfg.ai=on?'review':null
+     db.save(c,cfg)
+   }
+   const on=defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!cfg.dest:enabled(cfg,key)
+   body=(on?'✅ ':'❌ ')+tr(...f.info)
+   if(act==='more'||act==='powers'){
+     back=key
+     body='<blockquote expandable>'+escape(act==='powers'?rights(tr):tr(...f.example))+'</blockquote>'
+   }else{
+     if(write&&!['language','rules','ranks','log','words'].includes(key))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить','Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'success':'primary')])
+     if(write&&['rules','words'].includes(key)){
+       if(act==='input'){
+         db.set('input:'+actor,{key,c,end:time+600})
+         body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
+       }
+       body+='\n'+escape(key==='rules'?cfg.rulesText||'—':policy.rules?.map(x=>x[1]).join(', ')||'—')
+       rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
+     }
+     if(key==='ranks'){
+       body+='\n'+escape(roster(db,c,tr)).slice(0,3000)
+       rows.push([b(tr('Права рангов','Права рангів','Rank powers'),'ranks.powers')])
+       if(write){
+         if(act==='set')assign(db,c,actor,+arg,+val)
+         if(act==='done'){cfg.migrated=true;db.save(c,cfg)}
+         if(['admins','set'].includes(act)){
+           const admins=await call('getChatAdministrators',{chat_id:c})
+           for(const {user} of admins)if(user.id&&!user.is_bot&&!creator(db,user.id)){
+             rows.push([b(String(user.first_name||user.id).slice(0,14),'ranks.admins'),...[1,2,3,4,5].map(n=>b(String(n),'ranks.set.'+user.id+'.'+n))])
+           }
+           rows.push([b(tr('Готово','Готово','Done'),'ranks.done')])
+           body+='\n'+tr('«Готово» отключит старые права по админке.','«Готово» вимкне старі права адмінів.','Done disables legacy admin powers.')
+         }else rows.push([b(tr('Раздать ранги','Роздати ранги','Rank admins'),'ranks.admins')])
+       }
+     }
+     if(write&&key==='language'){
+       if(act==='set'){cfg.lang=arg;db.save(c,cfg)}
+       rows.push(...languages.map((x,i)=>[b(x,'language.set.'+['uk','ru','en'][i])]))
+     }
+     if(write&&key==='timers'){
+       if(act==='set'){(cfg.timers??={})[arg]=+val;db.save(c,cfg)}
+       const names=tr('Замечания|Приветствие|Ответы|Меню|Беседа|РП|Наказания','Зауваження|Вітання|Відповіді|Меню|Бесіда|РП|Покарання','Notices|Welcome|Replies|Menus|Talk|RP|Sanctions').split('|')
+       if(act==='pick'){
+         back=key
+         rows.push(...grid([15,60,120,300,900,3600,0].map(n=>b(n?n+' s':tr('Оставить','Залишити','Keep'),'timers.set.'+arg+'.'+n))))
+       }else rows.push(...Object.keys(delays).map((k,i)=>[b(names[i]+' '+(cfg.timers?.[k]??delays[k])+'s','timers.pick.'+k)]))
+     }
+     rows.push([b(tr('📖 Подробнее','📖 Докладніше','📖 Learn more'),key+'.more')])
+   }
+ }
+ if(path!=='main'&&(lang||path!=='locale'))rows.push([main(),close])
+ const extra={parse_mode:'HTML',reply_markup:{inline_keyboard:rows}},text='<b>'+title+'</b>\n'+body
+ let mid=m.message_id
+ if(m.query){
+   await ack('✓')
+   await call('editMessageText',{chat_id:chat,message_id:mid,text,...extra})
+ }else mid=(await send(text,extra)).message_id
+ db.set(key,{code,ops,mid,end:time+3600})
+ if(lang&&!db.get('keyboard:'+actor)){
+   await send('🍬',{reply_markup:{keyboard:[[{text:'🍬 Меню'}]],resize_keyboard:true,is_persistent:true}})
+   db.set('keyboard:'+actor,true)
+ }
+}

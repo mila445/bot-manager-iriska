@@ -22,3 +22,25 @@ export const features=[
  ['language','🌐 Язык|🌐 Мова|🌐 Language','Язык ответов в группе|Мова відповідей у групі|Group response language',true]
 ].map(([key,name,info,on=false,rank=6])=>({key,name:name.split('|'),info:info.split('|'),on,rank}))
 export const enabled=(cfg,key)=>cfg.flags?.[key]??features.find(x=>x.key===key)?.on??false
+const examples=[
+ 'Участник нажимает «Правила» в приветствии.|Учасник тисне «Правила» у вітанні.|A newcomer taps Rules in the greeting.',
+ 'Трое вошли вместе — получат одно приветствие.|Троє зайшли разом — одне вітання.|Three people join together and get one greeting.',
+ 'Ранг 2 может выдать мут, но не бан.|Ранг 2 може дати мут, але не бан.|Rank 2 can mute but cannot ban.',
+ 'Ответ «Жалоба» зовёт модераторов. На себя — тихо в журнал.|Відповідь «Скарга» кличе модераторів. На себе — лише в журнал.|Reply Report to alert staff. Self-reports stay in the log.',
+ 'Сайт удалю, @ник оставлю. Модераторов это не касается.|Сайт видалю, @нік залишу. Модераторів не стосується.|I remove websites but keep @names. Moderators are exempt.',
+ 'Пересылку из канала удалю, цитату оставлю. Модераторы могут пересылать.|Допис з каналу видалю, цитату залишу. Модератори можуть пересилати.|Forwarded posts go, quotes stay. Moderators can forward.',
+ 'Повторяют рекламу — позову модераторов.|Повторюють рекламу — покличу модераторів.|Repeated ads go to staff for review.',
+ 'Четыре быстрых реплики попадут на проверку.|Чотири швидкі репліки підуть на перевірку.|Four rapid replies trigger review.',
+ 'При массовом входе приостановлю приветствия.|При масовому вході зупиню вітання.|A join rush silences greetings.',
+ 'Добавь «казино» для проверки. Цитаты не удаляю.|Додай «казино» для перевірки. Цитати не видаляю.|Add casino for review. Quotes stay.',
+ 'Подозрительную рекламу отправлю в журнал. Решает человек.|Підозрілу рекламу надішлю в журнал. Вирішує людина.|Suspicious ads go to the log. A human decides.',
+ 'Если оба ругаются, сначала попрошу остановиться.|Якщо обоє сваряться, спочатку попрошу зупинитись.|If both argue, I ask them to stop first.',
+ 'Блокирую отдельный стикер, не весь набор.|Блокую один стікер, не весь набір.|Blocking one sticker leaves the rest of its pack alone.',
+ '«Топ дня» покажет десятку. Альбом считается один раз.|«Топ дня» покаже десятку. Альбом рахується раз.|Daily top shows ten people. An album counts once.',
+ 'Ответь «Обнять». Настройка 18+ остаётся в группе.|Відповідай «Обійняти». Перемикач 18+ у групі.|Reply Hug. The 18+ control stays in the group.',
+ 'Уберу помощь вместе с командой. Журнал останется.|Приберу допомогу разом з командою. Журнал залишиться.|Help expires with its command. Logs stay.',
+ '«Ириска очистить медиа» покажет число фото и видео. Нужно подтверждение.|«Іриска очистити медіа» покаже кількість фото й відео. Потрібна згода.|Iriska clear media counts photos and videos before confirmation.',
+ 'При бане сохраню сообщение и причину. Выбирай закрытую группу.|При бані збережу повідомлення і причину. Обери закриту групу.|Bans log the message and reason. Choose a private group.',
+ 'Приветствия будут на языке чата. Личное меню не изменится.|Вітання будуть мовою чату. Особисте меню не зміниться.|Greetings use the group language. Private menus stay unchanged.'
+]
+features.forEach((f,i)=>{f.example=examples[i].split('|')})

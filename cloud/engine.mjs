@@ -144,6 +144,7 @@ export class Engine {
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
    const query=m.query,cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   if(chat===uid&&!m.edited&&!query&&t&&!cmd&&this.get('input:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'input'}})
    if(!m.edited&&!m.forward_origin&&chat===uid&&String(uid)===String(this.env.OWNER_ID)&&url&&/^(обновить связь|оновити зв’язок|refresh connection)$/iu.test(m.text))return this.start({id,m,url})
    if(this.env.BILLING!=='1'&&['plan','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
    if(cfg.ai===undefined&&this.env.AI)cfg.ai='review'
