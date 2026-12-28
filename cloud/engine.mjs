@@ -1,9 +1,10 @@
+import {initPeople,joined} from './activity.mjs'
 import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
 import {working} from './journal.mjs'
 import {classify} from './stickers.mjs'
 import {pair} from './fights.mjs'
 import {screen} from './sieve.mjs'
-import {count,flushTop} from './top.mjs'
+import {count,flushTop,checkpoint} from './top.mjs'
 import {register} from './reports.mjs'
 import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather} from './welcome.mjs'
@@ -11,7 +12,7 @@ import {delays,enabled} from './features.mjs'
 import {parse,norm,detect} from './rules.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
-const short=['help','settings','staff','me','plan','language','rp']
+const short=['help','settings','staff','plan','language','rp']
 const now=()=>Math.floor(Date.now()/1000)
 const day=()=>Math.floor(now()/86400)
 const key=id=>'chat:'+id
@@ -46,6 +47,7 @@ export class Engine {
      }
      this.set('warnMigration',stamp)
    }
+   initPeople(this)
    this.stats=this.get('day',{})
    // Recover small counters together with a protection window after eviction.
    const saved=this.exec("SELECT v FROM state WHERE k LIKE 'window:%' ORDER BY json_extract(v,'$.meter.do') DESC LIMIT 1")[0]
@@ -169,6 +171,7 @@ export class Engine {
    this.windows.set(chat,w)
    const save=()=>{
      w.meter=Object.fromEntries(['worker','do','read','write','day','gb'].map(k=>[k,this.stats[k]]))
+     checkpoint(this,chat,w)
      this.set('window:'+chat,w)
    }
    if(chat<0&&!m.query&&working(cfg)){
@@ -180,6 +183,9 @@ export class Engine {
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
    const query=m.query,cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
    if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'draft'}})
+   if(chat===uid&&m.photo&&String(uid)===String(this.env.OWNER_ID)&&this.get('pictureInput')>ts){
+     return this.start({id,m,cmd:{cmd:'picture'}})
+   }
    if(chat===uid&&m.chat_shared)return this.start({id,m,cmd:{cmd:'shared'}})
    if(chat===uid&&!m.edited&&!query&&t&&!['menu','start'].includes(cmd?.cmd)&&this.get('input:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'input'}})
    if(!m.edited&&!m.forward_origin&&chat===uid&&String(uid)===String(this.env.OWNER_ID)&&url&&/^(обновить связь|оновити зв’язок|refresh connection)$/iu.test(m.text))return this.start({id,m,url})
@@ -202,6 +208,10 @@ export class Engine {
    const active=chat<0&&working(cfg)&&plan
    const linked=m.reply_to_message
    const action={id,m,cmd}
+   if(cmd?.cmd==='me'){
+     if(!this.limit(w,'profile:'+uid,10))return
+     save();return this.start(action)
+   }
    if(cmd?.cmd==='play'){
      if(chat>=0||!enabled(cfg,'rp'))return
      if(!cmd.target&&(!linked?.from||linked.sender_chat||linked.chat?.id!==chat)||cmd.adult&&!cfg.adult)return
@@ -227,7 +237,10 @@ export class Engine {
    const policy=cfg.policy||{}
    for(const field of ['rates','fresh','quiet'])for(const [k,v] of Object.entries(w[field]))
       if(ts-(Array.isArray(v)?v.at(-1):v)>300)delete w[field][k]
-   for(const u of m.new_chat_members||[])w.fresh[u.id]=ts
+   for(const u of m.new_chat_members||[])if(!u.is_bot){
+     w.fresh[u.id]=ts
+     joined(this,chat,u.id,m.date)
+   }
    if(t&&minor(t)){
      action.minor=true;action.type='mod';action.started=true
      const data=context([],m,ts,cfg)
@@ -241,7 +254,7 @@ export class Engine {
      return
    }
    const hit=detect(m,policy,w,m.date||ts)
-   await count(this,cfg,m,cmd,hit)
+   const counted=await count(this,cfg,m,cmd,hit)
    if(m.new_chat_members&&enabled(cfg,'welcome'))await gather(this,action,hit?.raid)
    const actor=hit?.raid?0:m.sender_chat?.id||uid
    if(hit){
@@ -250,6 +263,14 @@ export class Engine {
      if(!action.quiet)w.quiet[actor]=ts
    }
    if(policy.flood||policy.spam||policy.raid||hit||m.new_chat_members)save()
+   else if(counted){
+     // Concurrent deliveries share a single durable checkpoint before acknowledgement.
+     this.pending??=new Map()
+     if(!this.pending.has(chat)){
+       this.pending.set(chat,Promise.resolve().then(save).finally(()=>this.pending.delete(chat)))
+     }
+     await this.pending.get(chat)
+   }
    if(hit&&(!hit.uncertain||action.quiet||!cfg.ai))return this.start(action)
    if(m.sticker?.file_unique_id&&enabled(cfg,'stickers')&&!m.sender_chat)return classify(this,action)
    if(!t||m.sender_chat||policy.except?.includes(uid))return hit?this.start(action):undefined
@@ -395,7 +416,7 @@ export class Engine {
  }
  async alarm(){
    await this.run({})
-   for(const [c,x] of this.boards||[])if(x.dirty){if(x.due<=now())flushTop(this,c,x);else await this.schedule(x.due)}
+   for(const [c,x] of this.boards||[])if(x.dirty&&x.due<=now())flushTop(this,c,x)
    for(const [c,data] of this.media||[])if(data.dirty){
      if(data.due<=now())flushMedia(this,c)
      else await this.schedule(data.due)

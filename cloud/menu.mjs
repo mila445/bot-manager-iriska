@@ -42,6 +42,7 @@ export async function menu(ctx){
  let title='',body='',rows=[],back=c?'settings':'main'
  const main=()=>b(tr('‹ Назад','‹ Назад','‹ Back'),back,back==='main'||back==='groups'?0:c)
  const close=b(tr('✕ Закрыть','✕ Закрити','✕ Close'),'close',0)
+ if(isCreator&&db.get('pictureInput')&&!path.startsWith('pictures'))db.del('pictureInput')
  if(path==='post')return (await import('./posts.mjs')).posts(ctx,true)
  if(path==='close'){await ack('✓');return call('deleteMessage',{chat_id:chat,message_id:m.message_id})}
  if(path==='locale'){
@@ -53,6 +54,18 @@ export async function menu(ctx){
    if(isCreator)rows.push([{text:tr('➕ В группу','➕ До групи','➕ Add to group'),url:'https://t.me/'+env.BOT_USERNAME+'?startgroup=true',style:'primary'}])
    rows.push([b(tr('💬 Мои чаты','💬 Мої чати','💬 My chats'),'groups',0,0),b(tr('✍ Сделать пост','✍ Створити допис','✍ Create post'),'post')],
     [b(tr('📖 Команды','📖 Команди','📖 Commands'),'help'),b(tr('🌐 Язык','🌐 Мова','🌐 Language'),'locale')])
+   if(isCreator)rows.push([b(tr('🖼 Картинки профиля','🖼 Фото профілю','🖼 Profile pictures'),'pictures')])
+ }else if(path.startsWith('pictures')&&isCreator){
+   const [,act,n]=path.split('.')
+   const {pictures}=await import('./profile.mjs')
+   const pics=await pictures(ctx,act,n)
+   db.set('pictureInput',time+600)
+   title=tr('Картинки профиля','Фото профілю','Profile pictures')
+   body=tr('Пришли фото. Показывать:','Надішли фото. Показувати:','Send a photo. Show:')+' '+pics.ids.length+'/10'
+   rows.push([b((pics.own?'':'✓ ')+tr('Аватар человека','Аватар людини','Member avatar'),'pictures.mode.avatar'),
+     b((pics.own?'✓ ':'')+tr('Мои картинки','Мої фото','My pictures'),'pictures.mode.own')])
+   pics.ids.forEach((_,i)=>rows.push([b('🖼 '+(i+1),'pictures.view.'+i),
+     b(tr('Удалить','Видалити','Delete')+' '+(i+1),'pictures.delete.'+i)]))
  }else if(path==='help'){title='🍬';body=escape(tr(...helpText))}
  else if(path==='groups'){
    title=tr('Мои чаты','Мої чати','My chats')

@@ -34,6 +34,9 @@ export function parse(text='',bot=''){
  if(/^(🍬 меню|меню|menu)$/u.test(name))return {cmd:'menu'}
  if(/^(топ дня|топ недели|топ тижня|daily top|weekly top)$/.test(name))return {cmd:'top',week:/недели|тижня|weekly/.test(name),direct}
  if(direct&&/^(запретить|разрешить|заборонити|дозволити|allow|block)$/.test(name))return {cmd:'stickerRule',label:/^(разрешить|дозволити|allow)$/.test(name)?'safe':'porn',direct}
+ if(/^(кто я|мой профиль|профиль|хто я|мій профіль|профіль|who am i|my profile|profile|me)$/.test(name)){
+   return {cmd:'me',direct,other:['профиль','профіль','profile'].includes(name)}
+ }
  const special=rankCommand(name)||direct&&cleanCommand(name)
  if(special)return {...special,direct}
  const alias=name.replace(/\s+(?:@\w{1,32}|[1-9]\d{0,15})$/,'')

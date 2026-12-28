@@ -21,7 +21,7 @@ export function assign(db,c,id,target,n,name){
 export function roster(db,c,tr){
  const cfg=db.cfg(c),rows={...cfg.ranks}
  if(!cfg.resigned&&db.env.OWNER_ID)rows[db.env.OWNER_ID]={n:6,name:cfg.creatorName||db.env.OWNER_ID}
- const titles=tr('🤡 Клоун|Младший модератор|Модератор|Старший модератор|Главный администратор|Владелец','🤡 Клоун|Молодший модератор|Модератор|Старший модератор|Головний адміністратор|Власник','🤡 Clown|Junior moderator|Moderator|Senior moderator|Head admin|Owner').split('|')
+ const titles=rankTitles(tr)
  return titles.map((x,i)=>(i+1)+' · '+x+'\n'+(Object.values(rows).filter(v=>v.n===i+1).map(v=>'  '+v.name).join('\n')||'—')).reverse().join('\n\n')
 }
 export const rights=tr=>tr('1 · шутка\n2 · мут\n3 · + варн\n4 · + ранги до 2\n5 · + кик, бан, очистка, ранги до 4\n6 · настройки и ранги до 5','1 · жарт\n2 · мут\n3 · + попередження\n4 · + ранги до 2\n5 · + кік, бан, очищення, ранги до 4\n6 · налаштування та ранги до 5','1 · joke\n2 · mute\n3 · + warn\n4 · + grant up to 2\n5 · + kick, ban, clear, grant up to 4\n6 · settings and grants up to 5')
@@ -34,3 +34,5 @@ export function rankCommand(name){
  if(/^(покинуть пост|залишити пост|resign)$/.test(name))return {cmd:'resign'}
  if(/^(восстановить владельца|відновити власника|restore owner)$/.test(name))return {cmd:'restore'}
 }
+
+export const rankTitles=tr=>tr('🤡 Клоун|Младший модератор|Модератор|Старший модератор|Главный администратор|Владелец','🤡 Клоун|Молодший модератор|Модератор|Старший модератор|Головний адміністратор|Власник','🤡 Clown|Junior moderator|Moderator|Senior moderator|Head admin|Owner').split('|')

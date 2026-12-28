@@ -1,3 +1,5 @@
+import {profile,pictures} from './profile.mjs'
+import {record} from './activity.mjs'
 import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
 import {respond,rememberWriter} from './ask.mjs'
 import {callStaff,decide} from './calls.mjs'
@@ -46,7 +48,7 @@ function api(db,j){
      j.calls[slot]=r.result?.message_id?{message_id:r.result.message_id}:r.result??true
      db.persist(j)
      if(method==='editMessageText'&&params.chat_id<0)await db.refreshMenu(params.chat_id,params.message_id)
-     if(['sendMessage','sendSticker'].includes(method)&&params.chat_id===j.m?.chat.id&&params.chat_id<0){
+     if(['sendMessage','sendSticker','sendPhoto'].includes(method)&&params.chat_id===j.m?.chat.id&&params.chat_id<0){
        const kind=j.ttl||(j.type==='talk'?'talk':j.cmd?.cmd==='play'?'play':mods.includes(j.cmd?.cmd)?'penalty':params.reply_markup?'menu':'reply')
        if(kind!=='keep')await db.track(params.chat_id,kind,[r.result.message_id,(j.cmd||j.type==='talk')&&!j.m.query?j.m.message_id:null],j.m.date)
      }
@@ -95,6 +97,10 @@ export async function execute(db,j){
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
  if(j.ask)return respond(ctx)
+ if(priv&&cmd.cmd==='picture'){
+   const pics=await pictures(ctx,'upload')
+   return send('🖼 '+pics.ids.length+'/10')
+ }
  if(priv&&(j.draft||cmd.cmd==='draft'||m.data?.startsWith('p:')))return posts(ctx)
  if(j.vision||cmd.cmd==='stickerRule')return sticker(ctx)
  if(j.sanction)return sanction(ctx)
@@ -229,6 +235,7 @@ export async function execute(db,j){
      j.warning.failed=true
    }
    if(warning)completeWarning(ctx,task)
+   record(db,j,c,target,op)
    j.applied=true;db.persist(j)
    const durationText=seconds?' · '+seconds/60+tr(' мин',' хв',' min'):''
    const info=warning&&warningText(ctx,task)
@@ -407,7 +414,7 @@ export async function execute(db,j){
  if(cmd.cmd==='language')return send('🌐 Язык · Мова · Language',keyboard(['Русский','Українська','English'].map((x,i)=>button(x,'locale:'+actor+':'+['ru','uk','en'][i]))))
  if(cmd.cmd==='locale'){db.set('lang:'+actor,arg);return send(choose(arg,...helpText))}
  if(cmd.cmd==='start'||cmd.cmd==='help')return send((cmd.cmd==='start'?tr('Я Ириска. Добавьте меня администратором в супергруппу и закрытый журнал одного владельца. В журнале «Ириска номер», в группе «Ириска журнал НОМЕР».','Я Іриска. Додайте мене адміністратором у групу й закритий журнал. /id → /link ID','Add me as admin to the group and a private log with the same owner. /id → /link ID')+'\n':'')+tr(...helpText)+'\n🌐 Язык · Мова · Language\n🛡 '+tr('Защита · ИИ','Захист · ШІ','Guard · AI'))
- if(cmd.cmd==='me')return send('👤 '+actor)
+ if(cmd.cmd==='me')return profile(ctx)
  if(cmd.cmd==='staff'&&chat<0){
    const staff=await call('getChatAdministrators',{chat_id:chat})
    return send(staff.filter(x=>!x.is_anonymous).map(x=>(x.status==='creator'?'👑 ':'• ')+(x.user.username?'@'+x.user.username:x.user.first_name)).join('\n')||'—')
