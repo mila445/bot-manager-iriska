@@ -35,3 +35,16 @@ live('пред без прав и обычная речь',async f=>{
  setup(f);await pred(f,'Пред',8);await f.send('пред',3);await f.send('предки были правы',3);await settle(f)
  assert.equal(said(f).filter(x=>/\/\s*3/.test(x)).length,0)
 })
+live('преды у каждого свои',async f=>{
+ setup(f);await pred(f);await pred(f)
+ const n=said(f).length
+ await f.send('Пред флуд',3,{reply_to_message:f.msg('другой',9)});await settle(f)
+ assert.match(said(f).slice(n).join('\n'),/1\s*\/\s*3/);assert.equal(punished(f).length,0)
+ f.reset();const k=said(f).length;await pred(f)
+ assert.match(said(f).slice(k).join('\n'),/3\s*\/\s*3/);assert.equal(punished(f).length,1);assert.equal(punished(f)[0].user_id,2)
+})
+live('пред сгорает через неделю, каждый по своему сроку',async f=>{
+ setup(f);await pred(f);await f.tick(4*86400);await pred(f);await f.tick(4*86400)
+ const n=said(f).length;await pred(f)
+ assert.match(said(f).slice(n).join('\n'),/2\s*\/\s*3/);assert.equal(punished(f).length,0)
+})
