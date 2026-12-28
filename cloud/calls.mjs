@@ -30,7 +30,7 @@ export async function callStaff(ctx,task,options={}){
  }
  const flag=tr('🚩 Жалоба','🚩 Скарга','🚩 Report')
  const urgent=tr('🚨 СРОЧНО · риск для ребёнка','🚨 ТЕРМІНОВО · ризик для дитини','🚨 URGENT · child safety')
- const title=human?flag+' · '+tr('на ','на ','against ')+(task.name||task.target):
+ const title=human?flag+tr(' · Автор: ',' · Автор: ',' · Author: ')+(task.name||task.target):
    j.minor?urgent:tr('🔎 Глянь','🔎 На перевірку','🔎 Check this')+' · '+task.reason
  const mention=human||j.minor||j.mention?await tags(ctx,cfg):''
  const text=escape(title)+(mention?'\n'+mention:'')

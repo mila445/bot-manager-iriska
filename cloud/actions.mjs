@@ -1,9 +1,10 @@
+import {changeRank,help,hint,moderationCommand,protection,roleplay,sanctionText,settingsPrompt,guide} from './human.mjs'
 import {profile,pictures} from './profile.mjs'
 import {record} from './activity.mjs'
 import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
 import {respond,rememberWriter} from './ask.mjs'
 import {callStaff,decide} from './calls.mjs'
-import {working,logRoom,journal,entry} from './journal.mjs'
+import {working,kyiv,journal,entry} from './journal.mjs'
 import {posts} from './posts.mjs'
 import {fight,sanction,undoFight} from './fights.mjs'
 import {sticker} from './stickers.mjs'
@@ -13,10 +14,10 @@ import {clear,enforce} from './clean.mjs'
 import {wizard,welcome,greeting} from './welcome.mjs'
 import {menu} from './menu.mjs'
 import {say} from './voice.mjs'
-import {creator,rank,allowed,assign,roster,rights} from './ranks.mjs'
-import {updates} from './features.mjs'
-import {duration,mods,config,trigger,norm,key} from './rules.mjs'
-import {rp,labels,local,helpText} from './catalog.mjs'
+import {creator,rank,allowed,roster,rights} from './ranks.mjs'
+import {updates,enabled} from './features.mjs'
+import {mods,config,norm} from './rules.mjs'
+import {rp,labels,local} from './catalog.mjs'
 import {proposed} from './ai.mjs'
 import {payment} from './payment.mjs'
 const now=()=>Math.floor(Date.now()/1000)
@@ -61,7 +62,7 @@ export async function execute(db,j){
  if(j.expiry){
    const group=db.cfg(j.expiry)
    if(env.BILLING!=='1'||!env.SUPPORT||!group.dest||group.free||j.end!==Math.max(group.trial||0,group.end||0))return
-   return call('sendMessage',{chat_id:j.expiry,text:(j.end>now()?'⏳ Доступ заканчивается '+new Date(j.end*1000).toISOString():'Доступ приостановлен')+' · Подписка · 250 ⭐ / 30 дней'})
+   return call('sendMessage',{chat_id:j.expiry,text:(j.end>now()?'⏳ Доступ заканчивается '+kyiv(j.end*1000):'Доступ приостановлен')+' · Подписка · 250 ⭐ / 30 дней'})
  }
  if(j.notifyOwner)return call('sendMessage',{chat_id:j.notifyOwner,text:j.text})
  if(j.notice)return call('sendMessage',{chat_id:Number(env.OWNER_ID),text:'🍬 Ириска · оценка расхода UTC · '+j.notice})
@@ -105,7 +106,14 @@ export async function execute(db,j){
  if(j.vision||cmd.cmd==='stickerRule')return sticker(ctx)
  if(j.sanction)return sanction(ctx)
  if(j.type==='fight')return fight(ctx)
- if(cmd.cmd==='top')return top(ctx)
+ if(cmd.cmd==='top'){
+   if(!enabled(cfg,'top'))return hint(ctx,tr('Топ выключен. Включить можно в меню.','Топ вимкнено. Увімкни в меню.','Top is off. Enable it in the menu.'))
+   return top(ctx)
+ }
+ if(cmd.cmd==='showRules'){
+   if(cfg.rulesText)return send('📋 '+cfg.rulesText)
+   return hint(ctx,tr('Правил пока нет.','Правил поки немає.','No rules yet.'))
+ }
  if(j.report)return report(ctx)
  if(j.block)return enforce(ctx)
  if(cmd.cmd==='clean'&&chat<0)return clear(ctx)
@@ -134,15 +142,7 @@ export async function execute(db,j){
    return call('leaveChat',{chat_id:chat})
  }
  if(chat<0){
-   if(cmd.cmd==='assign'){
-     if(level<4)return
-     const target=cmd.target||m.reply_to_message?.from?.id
-     if(!target||m.reply_to_message?.from?.is_bot||m.reply_to_message?.sender_chat||cmd.down!==(cmd.n<rank(db,chat,target)))return
-     const a=await member(chat,target)
-     if(!present(a)&&!['administrator','creator'].includes(a.status)||a.user?.is_bot)return
-     if(assign(db,chat,actor,target,cmd.n,j.name||a.user?.first_name))return send('🎖 '+target+' → '+cmd.n)
-     return
-   }
+   if(cmd.cmd==='assign')return changeRank(ctx)
    if(cmd.cmd==='ranks')return send(roster(db,chat,tr).slice(0,4096),keyboard([button(tr('Что даёт ранг','Права рангу','Rank powers'),'powers')]))
    if(m.data==='powers')return ack(rights(tr))
    if(cmd.cmd==='resign'&&level)return card(chat,tr('Покинуть пост?','Залишити пост?','Resign?'),{actor,resign:true},[[[tr('Уйти','Піти','Resign'),'resign'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
@@ -193,7 +193,7 @@ export async function execute(db,j){
      if(a.user?.is_bot)return
      if(['creator','administrator'].includes(a.status))return by?send(tr('Не могу наказать админа Telegram','Не можу покарати адміна Telegram','I can’t punish a Telegram admin')):undefined
      if(op==='ban'?!['member','restricted','left'].includes(a.status):
-        op==='unban'?a.status!=='kicked':op==='unmute'?a.status!=='restricted':
+        op==='unban'?!['member','kicked','left'].includes(a.status):op==='unmute'?!['member','restricted'].includes(a.status):
         op!=='warns'&&!present(a))return
    }
    if(op==='warns')return send(listText(db,c,target,tr))
@@ -245,7 +245,7 @@ export async function execute(db,j){
      if(task.op==='warn'&&!j.warning.third)await warningCard(ctx,task,info.text)
      else await send(info.text,{},c)
    }else if(manual||undo||j.sanction){
-     await send(label+' · '+(task.name||target)+' · '+reason.slice(0,500),thread?{message_thread_id:thread}:{},c)
+     await send(sanctionText(task,tr),thread?{message_thread_id:thread}:{},c)
    }
    if(!undo&&(manual||op==='delete'||op==='mute'||channel))await remove(c,series||[id])
    await journal(ctx,c,d=>{
@@ -314,30 +314,7 @@ export async function execute(db,j){
    if(!proposal)return send(j.result?.answer||tr('Сейчас не могу ответить.','Зараз не можу відповісти.','I can’t answer right now.'))
    Object.assign(cmd,proposal,{natural:true})
  }
- if(mods.includes(cmd.cmd)){
-   if(chat>=0||!await allowed(db,member,chat,actor,cmd.cmd))return
-   const reply=m.reply_to_message
-   if(reply&&(reply.sender_chat||reply.chat?.id!==chat||reply.from?.is_bot))return
-   let rest=cmd.arg||'',target=reply?.from?.id
-   if(!reply&&!cmd.natural){
-     const [id,...words]=rest.split(/\s+/)
-     if(safe(id)&&/^\d+$/.test(id)){target=+id;rest=words.join(' ')}
-   }
-   if(!safe(target))return send(tr('Ответьте на сообщение участника.','Дайте відповідь учаснику.','Reply to a member.'))
-   const task={op:cmd.cmd,c:chat,by:actor,target,name:reply?.from?.first_name,id:reply?.message_id||mid,manual:mid,thread:m.message_thread_id,reason:rest||'—'}
-   if(cmd.cmd==='mute'){
-     const parsed=duration(rest)
-     if(!parsed.seconds)return send(parsed.ambiguous?tr('Час или год? Укажите 1 ч или 365 дней.','Година чи рік?','Hour or year?'):helpText[0])
-     task.seconds=parsed.seconds;task.reason=parsed.reason||'—'
-   }
-   if(!working(cfg))return
-   if(cmd.cmd==='ban'&&!rest&&!cmd.natural)return send(tr('Укажите причину.','Вкажіть причину.','Specify a reason.'))
-   if((cmd.natural&&cmd.cmd!=='warns')||(cmd.cmd==='ban'&&!cmd.direct&&rest.split(/\s+/).length>3)){
-     return card(chat,tr(...actions[task.op])+' · '+target+' · '+(task.seconds?task.seconds/60+' min · ':'')+task.reason.slice(0,500)+' · 60 s',
-       {task,actor},[[[task.op==='ban'?tr('Забанить','Заблокувати','Ban'):'Подтвердить','yes'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
-   }
-   return moderate(task)
- }
+ if(mods.includes(cmd.cmd))return moderationCommand(ctx,actions)
  if(m.query&&m.data?.startsWith('c:')){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
@@ -409,11 +386,11 @@ export async function execute(db,j){
  if(m.query&&m.data?.startsWith('locale:')){
    const [,who,choice]=m.data.split(':')
    if(+who!==actor||!['ru','uk','en'].includes(choice))return ack('Недоступно')
-   db.set('lang:'+actor,choice);await ack('✓');return send(choose(choice,...helpText))
+   db.set('lang:'+actor,choice);await ack('✓');return send(guide((...args)=>choose(choice,...args),0))
  }
  if(cmd.cmd==='language')return send('🌐 Язык · Мова · Language',keyboard(['Русский','Українська','English'].map((x,i)=>button(x,'locale:'+actor+':'+['ru','uk','en'][i]))))
- if(cmd.cmd==='locale'){db.set('lang:'+actor,arg);return send(choose(arg,...helpText))}
- if(cmd.cmd==='start'||cmd.cmd==='help')return send((cmd.cmd==='start'?tr('Я Ириска. Добавьте меня администратором в супергруппу и закрытый журнал одного владельца. В журнале «Ириска номер», в группе «Ириска журнал НОМЕР».','Я Іриска. Додайте мене адміністратором у групу й закритий журнал. /id → /link ID','Add me as admin to the group and a private log with the same owner. /id → /link ID')+'\n':'')+tr(...helpText)+'\n🌐 Язык · Мова · Language\n🛡 '+tr('Защита · ИИ','Захист · ШІ','Guard · AI'))
+ if(cmd.cmd==='locale'){db.set('lang:'+actor,arg);return send(guide((...args)=>choose(arg,...args),0))}
+ if(cmd.cmd==='start'||cmd.cmd==='help'||m.data?.startsWith('h:'))return help(ctx)
  if(cmd.cmd==='me')return profile(ctx)
  if(cmd.cmd==='staff'&&chat<0){
    const staff=await call('getChatAdministrators',{chat_id:chat})
@@ -421,8 +398,7 @@ export async function execute(db,j){
  }
  if(cmd.cmd==='settings'){
    const label=cfg.adult?tr('☑ Отключить РП 18+','☑ Вимкнути РП 18+','☑ Disable 18+ RP'):tr('☐ Включить РП 18+','☐ Увімкнути РП 18+','☐ Enable 18+ RP')
-   return send(tr('Журнал · Ириска номер → Ириска журнал НОМЕР\nЗащита · ИИ · Язык','Журнал · /id → /link ID\nЗахист · ШІ · Мова','Log · /id → /link ID\nGuard · AI · Language'),
-     chat<0?keyboard([{text:tr('Открыть в личке','У приватні','Open privately'),url:'https://t.me/'+env.BOT_USERNAME+'?start=chat_'+Math.abs(chat)}],...await owner()?[[button(label,cfg.adult?'rp:off':'rp:ask')]]:[]):{})
+   return settingsPrompt({...ctx,owner},label)
  }
  if(cmd.cmd==='rp'){
    const list=[...new Set(Object.entries(rp).filter(([,x])=>!x[0]).map(([name,[,phrase]])=>lang==='ru'?labels[phrase]:local[phrase]?.[lang]&&name).filter(Boolean))]
@@ -430,14 +406,8 @@ export async function execute(db,j){
  }
  if(cmd.cmd==='play'&&chat<0){
    if(cmd.adult&&!cfg.adult)return
-   const target=cmd.target||m.reply_to_message?.from?.id
-   if(!target)return
-   if(cmd.target&&safe(target)&&!present(await member(chat,+target)))return
-   const phrase=cmd.phrase,space=phrase.indexOf(' ')
-   await send(phrase.slice(0,space)+' '+actor+' → '+target+'\n'+(local[phrase]?.[lang]||phrase.slice(space+1))+(cmd.note?'\n💬 «'+cmd.note+'»':''))
-   const sticker=db.get('sticker:'+labels[phrase])
-   if(sticker)await call('sendSticker',{chat_id:chat,sticker,message_thread_id:m.message_thread_id})
-   return
+   if(cmd.target&&safe(cmd.target)&&!present(await member(chat,+cmd.target)))return
+   return roleplay(ctx)
  }
  if(developer&&(cmd.cmd==='stickers'||m.sticker||m.data?.startsWith('st:'))){
    if(m.query)await ack('✓')
@@ -474,8 +444,8 @@ export async function execute(db,j){
  if(cmd.cmd==='unlink'){
    cfg.revision=(cfg.revision||0)+1
    if(cfg.dest)db.del('dest:'+cfg.dest)
-   delete cfg.dest;db.save(chat,cfg)
-   return send(tr('Журнал отключён. Защита на паузе.','Журнал відключено. Захист на паузі.','Log disconnected. Protection paused.'))
+   delete cfg.dest;cfg.joined='home';db.save(chat,cfg)
+   return send(tr('Журнал отвязан.','Журнал від’єднано.','Log disconnected.'))
  }
  if(cmd.cmd==='link'){
    const dest=Number(arg)
@@ -507,23 +477,5 @@ export async function execute(db,j){
    db.save(chat,cfg)
    return send('🤖 '+(cfg.ai||'off')+' · '+tr('!ИИ совет / !ИИ сам удаляет явное / !ИИ выкл','!ШІ порада / !ШІ авто / !ШІ вимк','!AI review / !AI auto / !AI off'))
  }
- let spec=arg
- if(m.query){
-   await ack('✓')
-   const [,kind,choice]=m.data.split(':')
-   if(!['flood','spam','raid'].includes(kind))return
-   spec=kind+' '+(choice==='off'?'off':{flood:'4 1',spam:'3 15',raid:'8 20'}[kind])
- }
- const old=cfg.policy||{}
- if(key(spec.split(' ')[0])==='test')return send(JSON.stringify(trigger({text:spec.split(' ').slice(1).join(' ')},old.rules)||'—'))
- const p=spec?config(old,spec):old
- if(!p)return
-
- if(spec){
-   db.save(chat,{...cfg,policy:{...p,lang:db.get('lang:'+actor,p.lang||'ru')}})
-   const w=db.windows.get(chat)||db.get('window:'+chat)
-   if(w){w.rows=[];db.set('window:'+chat,w)}
- }
- return send('🛡 '+tr('Защита','Захист','Protection')+'\n'+JSON.stringify(p).slice(0,3500)+'\n'+tr('Антифлуд 4 1 проверка · Антиспам 3 15 мут 5 · Антирейд 8 20','Захист флуд 4 1 перевірка','Guard flood 4 1 review'),
-   keyboard(['flood','spam','raid'].map((k,i)=>button((p[k]?'✓ ':'○ ')+tr(['Флуд','Спам','Рейд'][i],['Флуд','Спам','Рейд'][i],k),'policy:'+k+':'+(p[k]?'off':'on')))))
+ return protection(ctx)
 }

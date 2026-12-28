@@ -166,6 +166,10 @@ export class Engine {
      (m.sender_chat&&m.sender_chat.type!=='channel'))return
    const cfg=this.cfg(chat),w=this.windows.get(chat)||this.get('window:'+chat,{rates:{},seen:[],fresh:{},quiet:{}})
    if(w.seen.includes(id))return
+   if(chat<0&&working(cfg)&&String(uid)===String(this.env.OWNER_ID)&&m.from.first_name&&cfg.creatorName!==m.from.first_name){
+     cfg.creatorName=m.from.first_name.replaceAll('@','')
+     this.save(chat,cfg)
+   }
    w.seen.push(id);if(w.seen.length>512)w.seen.shift()
    if(this.windows.size>=256&&!this.windows.has(chat))this.windows.delete(this.windows.keys().next().value)
    this.windows.set(chat,w)
@@ -214,7 +218,9 @@ export class Engine {
    }
    if(cmd?.cmd==='play'){
      if(chat>=0||!enabled(cfg,'rp'))return
-     if(!cmd.target&&(!linked?.from||linked.sender_chat||linked.chat?.id!==chat)||cmd.adult&&!cfg.adult)return
+     if(cmd.adult&&!cfg.adult)return
+     if(!cmd.target&&!linked&&!cmd.adult)return this.start(action)
+     if(!cmd.target&&(!linked?.from||linked.sender_chat||linked.chat?.id!==chat))return
      if(!this.limit(w,'rp:'+uid,10)||!this.limit(w,'rp',60,10))return
      save()
      if(this.pace){
@@ -229,6 +235,7 @@ export class Engine {
      return
    }
    if(cmd)return this.start(action)
+   if(chat===uid&&t&&!m.edited&&!m.forward_origin)return this.start({id,m,cmd:{cmd:'menu'}})
    if(active&&m.left_chat_member)rememberWriter(this,chat,m.left_chat_member,true)
    if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return
    if(!active||(!uid&&!m.sender_chat))return

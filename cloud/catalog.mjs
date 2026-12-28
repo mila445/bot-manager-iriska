@@ -572,11 +572,7 @@ export const labels = {
   "🎭 Предлагаю игру с ролями по согласию": "заставить",
   "✂️ Предлагаю сцену с чёрным юмором": "кастрировать"
 };
-export const helpText = [
-  "🍬 Ириска · Команды\nКто админ? — команда чата\nКто я — мой профиль\nОтветь на сообщение участника или укажи ID после команды\nПример · Мут 123456789 2ч флуд\nМут 24 — запретить писать на 24 минуты\nМут 2ч флуд — на два часа за флуд\nРазмут — вернуть право писать\nВарн — предупредить\nВарны — показать активные предупреждения\nСнять варн — убрать последнее\nКик — исключить с возможностью вернуться\nБан спам — заблокировать за спам\nРазбан 12345 — разрешить вернуться по номеру участника\nДля отмены можно указать номер участника из журнала\nРП — список ролевых действий\nНастройки — журнал, язык и РП 18+\nПомощь — открыть эту справку",
-  "🍬 Іриска · Команди\nХто адмін? · Хто я · Налаштування · Захист\nВідповідайте на повідомлення або додайте ID після команди.\nМут 2години флуд — заборонити писати на дві години\nЗняти мут — повернути право писати\nПопередження — попередити учасника\nПопередження списком — активні попередження\nЗняти попередження — скасувати останнє\nКік — виключити з можливістю повернутися\nБан спам — заблокувати за спам\nРозбан 12345 — дозволити повернутися\nРП — рольові дії · Допомога — ця довідка\nМова — вибрати мову відповідей",
-  "🍬 Iriska · Commands\n/staff — chat administrators\n/me — my profile\nReply to a member’s message\n/mute 24 — mute for 24 minutes\n/mute 2h flood — mute for two hours\n/unmute — restore messaging\n/warn — issue a warning\n/warns — active warnings\n/unwarn — remove the latest warning\n/kick — remove without blocking\n/ban spam — block for spam\n/unban 12345 — allow rejoining by user ID\nUse a user ID from the log to undo a restriction\n/rp — list roleplay actions\n/settings — log, language and 18+ RP\n/help — show this guide"
-];
+
 export const units = {
   "м": 60,
   "мин": 60,
@@ -813,10 +809,3 @@ export const keys = {
   "test": "test",
   "тест": "test"
 };
-
-const additions=[
- 'Ранги · Повысить 3 · Понизить 2 · Снять ранг (ответом или добавь ID)\nПокинуть пост · Восстановить владельца\nЖалоба — ответом участнику\nТоп дня · Топ недели\nИриска очистить медиа / голосовые / гифки / стикеры / кружки\nОтветом на стикер — Ириска запретить / Ириска разрешить\nВ личке — 🍬 Меню. Создателю — Обновить связь.',
- 'Ранги · Підвищити 3 · Понизити 2 · Зняти ранг (відповіддю або додай ID)\nЗалишити пост · Відновити власника\nСкарга — відповіддю учаснику\nТоп дня · Топ тижня\nІриска очистити медіа / голосові / гіфки / стікери / кружечки\nУ відповідь на стікер — Іриска заборонити / Іриска дозволити\nУ приватних — 🍬 Меню. Для творця — Оновити зв’язок.',
- 'Ranks · Promote 3 · Demote 2 · Remove rank (reply or append an ID)\nResign · Restore owner\nReport — reply to a member\nDaily top · Weekly top\nIriska clear media / voice / gifs / stickers / circles\nReply to a sticker with Iriska block / Iriska allow\nIn private — 🍬 Меню. For the creator — Refresh connection.'
-]
-for(const [i,line] of additions.entries())helpText[i]+='\n'+line

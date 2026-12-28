@@ -30,7 +30,7 @@ export function entry(ctx,task,label,extra){
  const who=by?identity(cfg,by,m.from?.first_name):tr('Ириска','Іриска','Iriska')
  j.stamp??=Date.now()
  return [label,tr('Кого','Кого','Member')+': '+identity(cfg,target,task.name),
-   tr('Кто','Хто','By')+': '+who,tr('За что','За що','Reason')+': '+(reason||'—').slice(0,500),
+   tr('Кто','Хто','By')+': '+who,reason&&reason!=='—'&&tr('За что','За що','Reason')+': '+reason.slice(0,500),
    reporters&&tr('Жалоба от','Скарга від','Reported by')+': '+reporters,
    extra,j.gone&&tr('Сообщение уже удалено','Повідомлення вже видалено','Message already deleted'),
    tr('Когда','Коли','When')+': '+kyiv(j.stamp)].filter(Boolean).join('\n')

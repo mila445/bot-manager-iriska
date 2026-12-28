@@ -18,7 +18,7 @@
 | `rules.mjs` | Разбор текста без сети | `parse` (команды), `duration` (сроки), `config` (настройки защиты), `trigger` (слова), `detect` (спам, флуд, рейд) |
 | `actions.mjs` | Все действия в Телеграме | `api`, `execute`, `moderate` (наказания), `review` (карточка), `card`, `remove` |
 | `ai.mjs` | ИИ | `suspect` (что отправлять), `system` (задание модели), `context` и `redact` (скрыть имена), `reserve` (бюджет), `parseAI`, `proposed` («замуть его на час») |
-| `catalog.mjs` | Слова и тексты | `words`, `rp`, `local`, `labels`, `helpText`, `units`, `langs`, `keys` |
+| `catalog.mjs` | Слова и тексты | `words`, `rp`, `local`, `labels`, `units`, `langs`, `keys` |
 | `payment.mjs` | Подписка Stars, сейчас выключена | `payment` |
 | `setup.mjs` | Страница первого подключения `/setup` | `setup` |
 | `import.mjs`, `migrate.py` | Перенос старой базы | |
@@ -34,7 +34,7 @@
 | Что | Куда идти |
 |---|---|
 | Слово команды | `catalog.words`, начало `rules.mjs` |
-| Текст помощи | `catalog.helpText` |
+| Текст помощи | `human.guide` |
 | Что ИИ считает нарушением | `ai.system.mod` |
 | Что вообще доходит до ИИ | `ai.minor`, `ai.suspect`, условие `type` в `engine.accept` |
 | Характер Ириски в разговоре | `ai.system.talk` |
@@ -84,3 +84,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `ask.mjs`, ask.test.mjs, questions.test.mjs — Ириска, который час / погода / кто… / вероятность. writers — последние авторы, cities — 500 городов. Worker выполняет поиск и прогноз, ответ возвращается в jobs.
 - `warnings.mjs`, warns.test.mjs, warning-extra.test.mjs — Пред, Преды, Снять пред, -пред, Сбросить преды. policy.warns задаёт третье действие. warnMigration — дата обновления, cycle:warn:ЧАТ:УЧАСТНИК защищает от одновременных наказаний.
 - `activity.mjs`, `profile.mjs`, profile.test.mjs, activity-extra.test.mjs — Кто я / Мой профиль / Профиль. people — накопленные счётчики и активность, отрицательный since — первое наблюдение. historyImported — перенос предов, window.tail — незавершённая пачка, pictures и pictureInput — картинки создателя.
+- `human.mjs` — короткая справка по правам, ответы на команды и подсказки (hint:ЧАТ). Снять мут, снять бан, правила. `look.mjs` печатает экраны.

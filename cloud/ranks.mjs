@@ -22,9 +22,12 @@ export function roster(db,c,tr){
  const cfg=db.cfg(c),rows={...cfg.ranks}
  if(!cfg.resigned&&db.env.OWNER_ID)rows[db.env.OWNER_ID]={n:6,name:cfg.creatorName||db.env.OWNER_ID}
  const titles=rankTitles(tr)
- return titles.map((x,i)=>(i+1)+' · '+x+'\n'+(Object.values(rows).filter(v=>v.n===i+1).map(v=>'  '+v.name).join('\n')||'—')).reverse().join('\n\n')
+ return titles.flatMap((title,i)=>{
+   const users=Object.entries(rows).filter(([,v])=>v.n===i+1).map(([id,v])=>'• '+(v.name||id))
+   return users.length?[title+'\n'+users.join('\n')]:[]
+ }).reverse().join('\n\n')||tr('Ранги ещё не раздали','Ранги ще не роздали','No ranks assigned yet')
 }
-export const rights=tr=>tr('1 · шутка\n2 · мут\n3 · + варн\n4 · + ранги до 2\n5 · + кик, бан, очистка, ранги до 4\n6 · настройки и ранги до 5','1 · жарт\n2 · мут\n3 · + попередження\n4 · + ранги до 2\n5 · + кік, бан, очищення, ранги до 4\n6 · налаштування та ранги до 5','1 · joke\n2 · mute\n3 · + warn\n4 · + grant up to 2\n5 · + kick, ban, clear, grant up to 4\n6 · settings and grants up to 5')
+export const rights=tr=>tr('1 · шутка\n2 · мут\n3 · + пред\n4 · + ранги до 2\n5 · + кик, бан, очистка, ранги до 4\n6 · настройки и ранги до 5','1 · жарт\n2 · мут\n3 · + пред\n4 · + ранги до 2\n5 · + кік, бан, очищення, ранги до 4\n6 · налаштування та ранги до 5','1 · joke\n2 · mute\n3 · + warn\n4 · + grant up to 2\n5 · + kick, ban, clear, grant up to 4\n6 · settings and grants up to 5')
 export function rankCommand(name){
  const m=name.match(/^(повысить|підвищити|promote|понизить|понизити|demote) ([1-6])(?: (\d+))?$/u)
  if(m)return {cmd:'assign',n:+m[2],down:/^(пони|dem)/.test(name),target:+m[3]}

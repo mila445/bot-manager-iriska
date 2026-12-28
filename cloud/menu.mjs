@@ -2,7 +2,7 @@ import {settings} from './warnings.mjs'
 import {working,logRoom} from './journal.mjs'
 import {features,enabled,delays} from './features.mjs'
 import {creator,rank,assign,rights,roster} from './ranks.mjs'
-import {helpText} from './catalog.mjs'
+import {guide,helpButtons,helpSection} from './human.mjs'
 import {say} from './voice.mjs'
 export const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export const languages=['🇺🇦 Українська','🇷🇺 Русский','🇬🇧 English']
@@ -19,6 +19,7 @@ export async function menu(ctx){
  const key='menu:'+actor,prev=db.get(key),time=Math.floor(Date.now()/1000)
  let lang=db.get('lang:'+actor),tr=(ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
  let path=lang?'main':'locale',c=0,page=0
+ if(cmd.arg==='help'&&lang)path='help'
  const deep=cmd.arg?.match(/^chat_(\d+)$/)
  if(deep&&rank(db,-Number(deep[1]),actor)>=5)db.set('open:'+actor,-Number(deep[1]))
  const expired=()=>ack(tr('Открой меню заново','Відкрий меню знову','Please reopen the menu'))
@@ -47,7 +48,7 @@ export async function menu(ctx){
  if(path==='close'){await ack('✓');return call('deleteMessage',{chat_id:chat,message_id:m.message_id})}
  if(path==='locale'){
    title='🌐 Мова · Язык · Language'
-   body='Журнал · Налаштування · Settings'
+   body='Обери мову · Выбери язык · Choose your language'
    rows=languages.map((x,i)=>[b(x,'lang.'+['uk','ru','en'][i])])
  }else if(path==='main'){
    title=say(db,j,'hello',tr)
@@ -66,7 +67,12 @@ export async function menu(ctx){
      b((pics.own?'✓ ':'')+tr('Мои картинки','Мої фото','My pictures'),'pictures.mode.own')])
    pics.ids.forEach((_,i)=>rows.push([b('🖼 '+(i+1),'pictures.view.'+i),
      b(tr('Удалить','Видалити','Delete')+' '+(i+1),'pictures.delete.'+i)]))
- }else if(path==='help'){title='🍬';body=escape(tr(...helpText))}
+ }else if(path==='help'||path.startsWith('help.')){
+   const myLevel=isCreator?6:Math.max(0,...groups(db,actor,2).map(([id,x])=>rank(db,id,actor,x)))
+   title=tr('📖 Команды','📖 Команди','📖 Commands')
+   if(path==='help'){body=guide(tr,myLevel);rows=helpButtons(tr,myLevel,b)}
+   else{back='help';body=helpSection(tr,myLevel,path.split('.')[1])}
+ }
  else if(path==='groups'){
    title=tr('Мои чаты','Мої чати','My chats')
    const list=groups(db,actor)

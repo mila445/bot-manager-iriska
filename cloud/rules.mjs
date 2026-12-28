@@ -6,14 +6,20 @@ const dict=new Map()
 for(const [lang,table] of Object.entries(words))
   for(const [name,cmd] of Object.entries(table)) dict.set(norm(name),[cmd,lang])
 for(const [lang,table] of Object.entries({
- ru:{пред:'warn','снять пред':'unwarn','-пред':'unwarn',преды:'warns','сбросить преды':'resetwarns',мут:'mute',бан:'ban',варн:'warn',предупреждение:'warn',язык:'language',жалоба:'report'},
- uk:{'зняти пред':'unwarn',преди:'warns','скинути преди':'resetwarns',заглушити:'mute',заблокувати:'ban',попередження:'warn',мова:'language',скарга:'report','правила чату':'rules','ші':'ai'},
+ ru:{'снять мут':'unmute','снять бан':'unban',пред:'warn','снять пред':'unwarn','-пред':'unwarn',преды:'warns','сбросить преды':'resetwarns',мут:'mute',бан:'ban',варн:'warn',предупреждение:'warn',язык:'language',жалоба:'report'},
+ uk:{'зняти мут':'unmute','зняти бан':'unban','зняти пред':'unwarn',преди:'warns','скинути преди':'resetwarns',заглушити:'mute',заблокувати:'ban',попередження:'warn',мова:'language',скарга:'report','правила чату':'rules','ші':'ai'},
  en:{'reset warnings':'resetwarns','reset warns':'resetwarns',mute:'mute',ban:'ban',warn:'warn',report:'report',lang:'language',language:'language',start:'start',ai:'ai',rules:'rules',terms:'terms',paysupport:'paysupport',cancelplan:'cancelplan'}
 }))for(const [name,cmd] of Object.entries(table))dict.set(name,[cmd,lang])
 export const mods=['mute','ban','warn','kick','unmute','unban','warns','unwarn','resetwarns']
 export const key=s=>Object.hasOwn(keys,norm(s))?keys[norm(s)]:norm(s)
 export function duration(raw){
- const m=norm(raw).match(/^(\d{1,6})([^\s\d]*)(?:\s+(.+))?$/u)
+ const words=norm(raw).replace(/^(?:на|for) /,'')
+ const times={'полчаса':30,'півгодини':30,'half an hour':30,'час':60,'годину':60,'an hour':60,
+   'сутки':1440,'добу':1440,'a day':1440,'неделю':10080,'тиждень':10080,'a week':10080}
+ for(const [word,minutes] of Object.entries(times)){
+   if(words===word||words.startsWith(word+' '))return {seconds:minutes*60,reason:words.slice(word.length).trim()}
+ }
+ const m=words.match(/^(\d{1,6})([^\s\d]*)(?:\s+(.+))?$/u)
  if(!m)return {}
  const parts=(m[3]||'').split(' '),unit=(m[2]||parts[0]).replace(/\.$/,'')
  if(['год','года','лет'].includes(unit))return {ambiguous:true}
@@ -37,6 +43,7 @@ export function parse(text='',bot=''){
  if(/^(кто я|мой профиль|профиль|хто я|мій профіль|профіль|who am i|my profile|profile|me)$/.test(name)){
    return {cmd:'me',direct,other:['профиль','профіль','profile'].includes(name)}
  }
+ if(/^(правила|правила чата|правила чату|rules)$/.test(name))return {cmd:'showRules',direct}
  const special=rankCommand(name)||direct&&cleanCommand(name)
  if(special)return {...special,direct}
  const alias=name.replace(/\s+(?:@\w{1,32}|[1-9]\d{0,15})$/,'')
