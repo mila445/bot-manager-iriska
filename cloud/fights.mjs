@@ -1,3 +1,4 @@
+import {working,logRoom} from './journal.mjs'
 import {screen} from './sieve.mjs'
 import {enabled} from './features.mjs'
 import {rank,allowed} from './ranks.mjs'
@@ -42,7 +43,7 @@ export async function fight(ctx){
    db.persist(j)
  }
  const x=j.fight
- if(!cfg.dest||!await valid(chat,cfg.dest,cfg.owner))return
+ if(!working(cfg))return
  for(const id of [x.first,x.second]){
    const info=await member(chat,id)
    if(rank(db,chat,id)>=2||info.status!=='member'||info.user?.is_bot)return ask()
@@ -50,7 +51,7 @@ export async function fight(ctx){
  j.ttl='notice'
  if(!j.decision.length||x.stop)await send(say(db,j,'fights',tr))
  if(!cfg.fightAuto)return ask()
- if(!j.decision.length)return send(tr('Предупредила','Попередила','Warned')+' · '+x.first+' / '+x.second,{},cfg.dest)
+ if(!j.decision.length)return
  for(const [i,target] of j.decision.entries()){
    const id=-1000000000000-j.id*2-i
    if(db.exec('SELECT id FROM done WHERE id=? UNION ALL SELECT id FROM jobs WHERE id=?',id,id).length)continue
@@ -61,12 +62,11 @@ export async function sanction({db,j,chat,m,moderate,card,tr}){
  const cfg=db.cfg(chat),{target,seconds}=j.sanction
  if(!cfg.fightAuto||!enabled(cfg,'fights')||rank(db,chat,target)>=2)return
  await moderate({c:chat,id:m.message_id,op:'mute',target,seconds,reason:tr('Ссора','Сварка','Argument')})
- if(!j.applied)return
- await card(cfg.dest,'⚡ '+target+' · '+seconds/60+' min',{undoFight:{c:chat,target,until:j.until}},[[[tr('ИИ ошибся','ШІ помилився','AI was wrong'),'undo']]],seconds)
+
 }
 export async function undoFight({db,j,chat,actor,member,ack,moderate},item,k){
  const {c,target,until}=item.undoFight
- if(db.cfg(c).dest!==chat||!await allowed(db,member,c,actor,'unmute',target))return ack('⛔')
+ if(logRoom(db.cfg(c))!==chat||!await allowed(db,member,c,actor,'unmute',target))return ack('⛔')
  const a=await member(c,target)
  if(a.status!=='restricted'||a.until_date!==until||!db.get(k))return ack('⛔')
  db.del(k);await ack('✓')

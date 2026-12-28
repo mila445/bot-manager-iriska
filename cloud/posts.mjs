@@ -1,3 +1,4 @@
+import {working,logRoom} from './journal.mjs'
 import {groups} from './menu.mjs'
 import {creator,rank} from './ranks.mjs'
 import {link} from './reports.mjs'
@@ -6,7 +7,7 @@ const token=()=>crypto.randomUUID().slice(0,12)
 const destinations=(db,id)=>groups(db,id,6)
 function mayPublish(db,c,id){
  const cfg=db.cfg(c)
- return c<0&&(cfg.dest||cfg.joined==='home')&&rank(db,c,id,cfg)===6
+ return c<0&&working(cfg)&&rank(db,c,id,cfg)===6
 }
 function urlOK(raw){
  if(!/^(https|tg):\/\/[^\s]+$/i.test(raw))return false

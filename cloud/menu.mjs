@@ -1,3 +1,4 @@
+import {working,logRoom} from './journal.mjs'
 import {features,enabled,delays} from './features.mjs'
 import {creator,rank,assign,rights,roster} from './ranks.mjs'
 import {helpText} from './catalog.mjs'
@@ -5,7 +6,7 @@ import {say} from './voice.mjs'
 export const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export const languages=['🇺🇦 Українська','🇷🇺 Русский','🇬🇧 English']
 const span=(n,tr)=>!n?tr('не удалять','не видаляти','keep'):n<60?n+tr(' сек',' с',' sec'):n<3600?n/60+tr(' мин',' хв',' min'):n/3600+tr(' ч',' год',' h')
-export const groups=(db,id,min=5)=>db.exec("SELECT k,v FROM state WHERE k LIKE 'chat:%'").map(({k,v})=>[+k.slice(5),JSON.parse(v)]).filter(([c,cfg])=>c<0&&(cfg.dest||cfg.joined==='home')&&rank(db,c,id,cfg)>=min)
+export const groups=(db,id,min=5)=>db.exec("SELECT k,v FROM state WHERE k LIKE 'chat:%'").map(({k,v})=>[+k.slice(5),JSON.parse(v)]).filter(([c,cfg])=>c<0&&working(cfg)&&rank(db,c,id,cfg)>=min)
 const grid=a=>a.reduce((rows,b,i)=>{if(i%2===0)rows.push([]);rows.at(-1).push(b);return rows},[])
 export async function menu(ctx){
  const {db,j,m,actor,chat,send,call,ack,env,cmd}=ctx
@@ -70,6 +71,12 @@ export async function menu(ctx){
    if(act&&!['more','powers'].includes(act)&&!write)return expired()
    title=tr(...f.name)
    const policy=cfg.policy??={},defaults={spam:[3,15,'review'],flood:[4,1,'review'],raid:[8,20,'review']}
+   if(key==='log'&&act==='unlink'){
+     if(cfg.dest)db.del('dest:'+cfg.dest)
+     delete cfg.dest
+     cfg.joined='home';cfg.revision=(cfg.revision||0)+1
+     db.save(c,cfg)
+   }
    if(act==='toggle'){
      const on=arg==='1'
      ;(cfg.flags??={})[key]=on
@@ -77,7 +84,7 @@ export async function menu(ctx){
      if(key==='ai')cfg.ai=on?'review':null
      db.save(c,cfg)
    }
-   const on=defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!cfg.dest:key==='words'?!!policy.rules?.length:key==='ranks'?!!cfg.migrated:enabled(cfg,key)
+   const on=defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!logRoom(cfg):key==='words'?!!policy.rules?.length:key==='ranks'?!!cfg.migrated:enabled(cfg,key)
    body=(on?'✅ ':'❌ ')+tr(...f.info)
    if(act==='more'||act==='powers'){
      back=key
@@ -93,6 +100,9 @@ export async function menu(ctx){
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(write&&key==='log')rows.push([b(tr('Выбрать журнал','Обрати журнал','Choose log'),'log.pick')])
+     if(write&&key==='log'&&cfg.dest)rows.push([
+       b(on?tr('Выключить','Вимкнути','Disable'):tr('Включить','Увімкнути','Enable'),'log.toggle.'+Number(!on)),
+       b(tr('Отвязать','Від’єднати','Unlink'),'log.unlink',c,page,'danger')])
      if(key==='log'&&act==='pick'){
        db.set('wizard:'+actor,{c,step:2})
        return (await import('./welcome.mjs')).wizard({...ctx,m:{...m,query:null}})

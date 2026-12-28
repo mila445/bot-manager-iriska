@@ -1,3 +1,4 @@
+import {callStaff} from './calls.mjs'
 import {models} from './ai.mjs'
 import {enabled} from './features.mjs'
 import {allowed} from './ranks.mjs'
@@ -63,12 +64,6 @@ export async function sticker(ctx){
    await remove(chat,[m.message_id]);j.ttl='notice'
    return send(say(db,j,'stickers',tr))
  }
- if(!await valid(chat,cfg.dest,cfg.owner))return
- try{await call('forwardMessage',{chat_id:cfg.dest,from_chat_id:chat,message_id:m.message_id})}catch(e){if(!e.permanent)throw e}
- return card(cfg.dest,tr('Проверь стикер','Перевір стікер','Review sticker'),{vision:key,c:chat,id:m.message_id},[[[tr('Запретить','Заборонити','Block'),'porn'],[tr('Разрешить','Дозволити','Allow'),'safe']]],86400)
-}
-export async function resolveSticker({db,actor,chat,ack,member,remove},item,k,op){
- if(db.cfg(item.c).dest!==chat||!await allowed(db,member,item.c,actor,'view')||!db.get(k))return ack('⛔')
- db.del(k);db.set(item.vision,op);await ack('✓')
- if(op==='porn')await remove(item.c,[item.id])
+ const reason=tr('Проверь стикер','Перевір стікер','Review sticker')
+ return callStaff(ctx,{c:chat,target:actor,id:m.message_id,revision:cfg.revision||0,reason},{vision:key})
 }

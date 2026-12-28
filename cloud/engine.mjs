@@ -1,3 +1,4 @@
+import {working} from './journal.mjs'
 import {classify} from './stickers.mjs'
 import {pair} from './fights.mjs'
 import {screen} from './sieve.mjs'
@@ -155,7 +156,7 @@ export class Engine {
      w.meter=Object.fromEntries(['worker','do','read','write','day','gb'].map(k=>[k,this.stats[k]]))
      this.set('window:'+chat,w)
    }
-   if(chat<0&&!m.query&&(cfg.dest||cfg.joined==='home')){
+   if(chat<0&&!m.query&&working(cfg)){
      const block=blocked(m,cfg)
      if(block&&!minor(t))return this.start({id,m,block})
      if(enabled(cfg,'clean'))await remember(this,m)
@@ -183,7 +184,7 @@ export class Engine {
    if(cmd?.cmd==='ignore')return
    if(m.sticker&&chat>0&&String(uid)===String(this.env.OWNER_ID)&&!m.forward_origin)return this.start({id,m})
    if(cmd?.cmd==='grant'&&String(uid)!==String(this.env.OWNER_ID))return
-   const active=chat<0&&cfg.dest&&plan
+   const active=chat<0&&working(cfg)&&plan
    const linked=m.reply_to_message
    const action={id,m,cmd}
    if(cmd?.cmd==='play'){
@@ -204,7 +205,7 @@ export class Engine {
    }
    if(cmd)return this.start(action)
    if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return
-   if(!active&&!(chat<0&&cfg.joined==='home')||(!uid&&!m.sender_chat))return
+   if(!active||(!uid&&!m.sender_chat))return
    const policy=cfg.policy||{}
    for(const field of ['rates','fresh','quiet'])for(const [k,v] of Object.entries(w[field]))
       if(ts-(Array.isArray(v)?v.at(-1):v)>300)delete w[field][k]
@@ -214,8 +215,12 @@ export class Engine {
      const data=context([],m,ts,cfg)
      action.m={chat:{id:chat,type:m.chat.type,has_protected_content:m.chat.has_protected_content},from:{id:uid},sender_chat:m.sender_chat&&{id:m.sender_chat.id},
        message_id:m.message_id,date:m.date,has_protected_content:m.has_protected_content}
-     if(!cfg.ai||!this.env.AI)return this.start(action)
-     return this.requestAI(action,data)
+     await this.start(action)
+     if(cfg.ai&&this.env.AI&&reserve(this.stats,chat,'mod',data,this.env.CHAT_COUNT)){
+       this.set('day',this.stats)
+       return {type:'mod',data,urgent:true}
+     }
+     return
    }
    const hit=detect(m,policy,w,m.date||ts)
    await count(this,cfg,m,cmd,hit)
@@ -279,7 +284,7 @@ export class Engine {
      if(j.cmd?.cmd==='assign')j.name=j.m.reply_to_message.from?.first_name
      const r=j.m.reply_to_message
      j.m={...j.m,reply_to_message:{chat:{id:r.chat?.id},message_id:r.message_id,
-       from:r.from&&{id:r.from.id,is_bot:!!r.from.is_bot},sender_chat:r.sender_chat&&{id:r.sender_chat.id}}}
+       from:r.from&&{id:r.from.id,first_name:r.from.first_name,is_bot:!!r.from.is_bot},sender_chat:r.sender_chat&&{id:r.sender_chat.id}}}
    }
    // Keep only IDs and flags for evidence. Telegram forwards by message_id.
    if(j.hit&&!j.type){
@@ -324,12 +329,13 @@ export class Engine {
  }
  async track(chat,kind,ids,stamp=now()){
    if(chat>=0||!ids[0])return
-   const cfg=this.cfg(chat),delay=cfg.timers?.[kind]??delays[kind]
-   if(!delay||!enabled(cfg,'timers')||this.get('dest:'+chat))return
+   const cfg=this.cfg(chat),fixed={staff:3600,result:60}[kind]
+   const seconds=fixed??cfg.timers?.[kind]??delays[kind]
+   if(!seconds||!fixed&&!enabled(cfg,'timers')||this.get('dest:'+chat))return
    const q=this.get('cleanup',{}),room=q[chat]??={}
-   for(const id of ids)if(id>0)room[id]=[now()+delay,stamp+172800,kind==='menu'?ids[0]:0]
+   for(const id of ids)if(id>0)room[id]=[now()+seconds,stamp+172800,kind==='menu'?ids[0]:0]
    this.set('cleanup',q)
-   await this.schedule(now()+delay)
+   await this.schedule(now()+seconds)
  }
  async refreshMenu(chat,mid){
    const q=this.get('cleanup',{}),room=q[chat]

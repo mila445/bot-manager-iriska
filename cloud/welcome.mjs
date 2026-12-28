@@ -67,7 +67,7 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    try{
      if(db.cfg(d).dest||db.get('dest:'+d,c)!==c||!await valid(c,d,actor))throw {permanent:true}
      if(cfg.dest&&cfg.dest!==d)db.del('dest:'+cfg.dest)
-     db.set('dest:'+d,c);db.save(c,{...cfg,dest:d,owner:actor,revision:(cfg.revision||0)+1})
+     db.set('dest:'+d,c);db.save(c,{...cfg,dest:d,flags:{...cfg.flags,log:true},owner:actor,revision:(cfg.revision||0)+1})
      w.step++
    }catch(e){if(!e.permanent)throw e
      warning=tr('Нужна закрытая группа с ботом.','Потрібна приватна група з ботом.','Choose a private group with the bot.')}

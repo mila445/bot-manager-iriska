@@ -77,3 +77,7 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `top.mjs`, `top.test.mjs` — Топ дня и Топ недели. top:ЧАТ хранит имена, счётчики и номера недавних сообщений.
 - `sieve.mjs`, `fights.mjs`, `stickers.mjs`, `moderation.test.mjs` — сито, ссоры, «Ириска запретить/разрешить» ответом на стикер. fight — состояние пары, vision — общее решение по file_unique_id. В чате fightAuto, firstMinutes, secondMinutes. Нагрузка со всеми функциями — node cloud/load.mjs --full.
 - `posts.mjs`, `posts.test.mjs` — «Сделать пост» в личке. draft:АВТОР — черновик на сутки, published:КОД — адрес публикации для удаления. abuse — независимое сито оскорблений.
+
+## После 0.6
+
+- `calls.mjs` — общий зов в группе, `calls:ЧАТ` ограничивает автоматические зовы. `reports.mjs` хранит жалобщиков только для журнала. `journal.mjs` — рабочий чат, добровольный журнал (flags.log), предупреждения о сбое (broken:ЧАТ). Проверки в calls.test.mjs и journal.test.mjs.

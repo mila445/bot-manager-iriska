@@ -14,7 +14,7 @@ live('Приветствие молчит при рейде',async f=>{
  f.config({flags:{welcome:true},policy:{raid:[3,30,'review']}})
  for(let i=0;i<8;i++)await f.send('',4,{new_chat_members:[{id:10+i}]})
  await f.tick(12)
- assert.equal(f.list('sendMessage').filter(x=>x.chat_id===f.chat).length,0)
+ assert.equal(f.list('sendMessage').filter(x=>x.chat_id===f.chat&&!x.reply_markup).length,0)
 })
 live('Создатель сохраняет журнал и продолжает с того же шага после сна',async f=>{
  const c=-1009

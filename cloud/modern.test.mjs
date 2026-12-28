@@ -7,7 +7,7 @@ import {parse} from './rules.mjs'
 function check(name,fn){
  test(name,async t=>{
    const f=fixture();t.after(()=>f.db.close())
-   await fn(f)
+   await fn(f,t)
  })
 }
 const answer={category:'scam',confidence:.99,reason:'оплата вне сайта',action:'delete'}
@@ -21,7 +21,7 @@ check('webhook secret, updates and duplicate delivery',async f=>{
   assert.equal((await req('bad')).status,403)
   await Promise.all([req('synthetic'),req('synthetic')])
   f.restart();await req('synthetic')
-  assert.equal(f.list('banChatMember').length,1);assert.equal(f.list('sendMessage').length,1)
+  assert.equal(f.list('banChatMember').length,1);assert.equal(f.list('sendMessage').length,2)
 })
 check('duplicate_delivery warning',async f=>{
  const u={update_id:20,message:f.msg('Варн',1,{reply_to_message:f.msg('bad',2)})}
@@ -42,9 +42,9 @@ check('rate_limit after applied sanction resumes without repeat',async f=>{
    await f.reply('Мут 10')
    f.restart();f.handle=null
    clock+=12000;await f.alarm();assert.equal(f.list('sendMessage').length,1)
-   clock+=1100;await f.alarm();assert.equal(f.list('sendMessage').length,2)
+   clock+=1100;await f.alarm();assert.equal(f.list('sendMessage').length,3)
    assert.equal(f.list('restrictChatMember').length,1)
-   assert.equal(f.list('forwardMessage').length,2)
+   assert.equal(f.list('forwardMessage').length,1)
    assert.equal(f.e.exec('SELECT id FROM jobs').length,0)
  }finally{Date.now=old}
 })
@@ -54,12 +54,12 @@ check('network uncertain write and failure isolation',async f=>{
  assert.equal(f.e.exec("SELECT k FROM state WHERE k LIKE 'check:%'").length,1)
  f.chat=-1004;await f.send('Помощь');assert.equal(f.last().chat_id,-1004)
 })
-for(const [name,method,n] of [['no_evidence','forwardMessage',0],['no_report','sendMessage',1],['no_mute','restrictChatMember',1]]){
+for(const [name,method,n] of [['no_evidence','forwardMessage',1],['no_report','sendMessage',1],['no_mute','restrictChatMember',1]]){
  check(name,async f=>{
    f.handle=k=>k===method?{ok:false,error_code:400,description:'test'}:null
    await f.reply('Мут 10')
    assert.equal(f.list('restrictChatMember').length,n)
-   assert.equal(f.list('deleteMessages').length,0)
+   assert.equal(f.list('deleteMessages').length,method==='forwardMessage'?1:0)
  })
 }
 check('stale commands and resumed stale job',async f=>{
@@ -110,7 +110,7 @@ check('budget fair shares and fallback',async f=>{
  while(reserve(s,1,'mod',{},2)){}
  assert.ok(s.mod<=3500);assert.ok(reserve(s,2,'mod',{},2))
  ai(f);await f.send('Привет',2);f.e.stats.mod=7000
- await f.send('https://example.invalid',2);assert.match(f.list('sendMessage').find(x=>x.chat_id===-1002).text,/проверка/)
+ await f.send('https://example.invalid',2);assert.match(f.list('sendMessage').find(x=>x.chat_id===f.chat).text,/проверка/)
  await f.reply('Варн');assert.equal(f.e.get('warn:-1001:2').length,1)
 })
 check('prompt injection does not grant privileges',async f=>{
@@ -185,8 +185,8 @@ check('callback_transport and priority with spacing after restart',async f=>{
    assert.equal(f.list('forwardMessage').length,1)
    assert.equal(f.list('sendMessage').length,1)
    for(let i=0;i<4;i++){clock+=1100;f.restart();f.e.pace=true;await f.alarm()}
-   assert.equal(f.list('restrictChatMember').length,1);assert.equal(f.list('forwardMessage').length,2)
-   assert.equal(f.list('sendMessage').length,2);assert.equal(f.list('deleteMessages').length,1)
+   assert.equal(f.list('restrictChatMember').length,1);assert.equal(f.list('forwardMessage').length,1)
+   assert.equal(f.list('sendMessage').length,3);assert.equal(f.list('deleteMessages').length,1)
    assert.equal(f.e.exec('SELECT * FROM jobs').length,0)
    await f.cb('locale:2:uk',2);assert.equal(f.e.get('lang:2'),'uk')
  }finally{Date.now=old}
@@ -249,9 +249,13 @@ check('setup off by default, refuses to replace existing webhook',async()=>{
  assert.equal(response.status,409)
  assert.deepEqual(calls,['getMe','getWebhookInfo'])
 })
-check('chat-specific corrections capped at twenty',async f=>{
+check('chat-specific corrections capped at twenty',async (f,t)=>{
+ const start=Date.now()
+ let time=start
+ t.mock.method(Date,'now',()=>time)
  ai(f)
  for(let i=0;i<22;i++){
+   time+=121000
    await f.send('подозрительное https://example.invalid '+i,200+i)
    await finish(f)
    await f.card('wrong')
@@ -272,7 +276,7 @@ check('AI fallback on sleep before inference completes',async f=>{
  f.e.exec('UPDATE jobs SET due=0')
  await f.alarm()
  await finish(f)
- assert.equal(f.list('forwardMessage').length,1)
+ assert.equal(f.list('forwardMessage').length,0);assert.equal(f.list('sendMessage').length,1);assert.equal(f.last().chat_id,f.chat)
  assert.match(f.last().text,/проверка/)
 })
 check('one charge once even with different update IDs',async f=>{

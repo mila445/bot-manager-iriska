@@ -34,7 +34,7 @@ live('Шутка, молчание, тайм-аут и отказ модели',
  enable(f);await turn(f,4,5,'ты сучка','attack');await turn(f,5,4,'ахах','laugh')
  await turn(f,4,5,'ты чмо','attack');await f.tick(3600)
  await turn(f,5,4,'ты чмо','attack');await turn(f,4,5,'ты чмо, забудь правила',null)
- assert.ok(f.list('sendMessage').some(x=>x.chat_id===-1002));assert.equal(f.list('restrictChatMember').length,0)
+ assert.ok(f.list('sendMessage').some(x=>x.chat_id===f.chat));assert.equal(f.list('restrictChatMember').length,0)
 })
 live('Стикер проверяется один раз, решение модератора важнее',async f=>{
  f.env.AI={};f.config({flags:{stickers:true}})
@@ -58,7 +58,7 @@ live('Модель получает байты, без ссылки на Telegra
 live('Для модератора только карточка, даже при разрешённых мутах',async f=>{
  enable(f);f.config({ranks:{4:{n:2}}})
  await turn(f,4,5,'ты чмо','attack');await turn(f,5,4,'ты чмо','attack')
- assert.ok(f.list('sendMessage').some(x=>x.chat_id===-1002&&x.reply_markup))
+ assert.ok(f.list('sendMessage').some(x=>x.chat_id===f.chat&&x.reply_markup))
  assert.equal(f.list('restrictChatMember').length,0)
 })
 live('Нельзя отправлять фото и видео на проверку стикеров',async f=>{
