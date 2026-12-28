@@ -1,3 +1,4 @@
+import {identity} from './journal.mjs'
 import {rank,allowed} from './ranks.mjs'
 import {callStaff} from './calls.mjs'
 export const link=(c,id)=>'https://t.me/c/'+String(c).replace(/^-100/,'').replace(/^-/,'')+'/'+id
@@ -10,9 +11,10 @@ export function register(db,action,cfg){
  db.set(key,[...times,now()])
  const k=ticket(c,r.message_id),old=db.get(k)
  const item=old?.end>now()&&old.room===c?old:{first:id,room:c,users:[],end:now()+3600,
-   task:{c,target:r.from.id,id:r.message_id,revision:cfg.revision||0,name:r.from.first_name,logged:false},quiet:u===r.from.id||r.from.is_bot||rank(db,c,r.from.id,cfg)>=2}
+   task:{c,target:r.from.id,id:r.message_id,revision:cfg.revision||0,name:r.from.first_name,logged:false},quiet:u===r.from.id||r.from.is_bot||
+     rank(db,c,r.from.id,cfg)>=2}
  if(item.done)return false
- item.users.push(m.from.first_name||u);db.set(k,item)
+ item.users.push(identity(cfg,u,m.from.first_name));db.set(k,item)
  action.report=k
  return true
 }

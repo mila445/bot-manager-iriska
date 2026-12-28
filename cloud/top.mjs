@@ -1,3 +1,4 @@
+import {say} from './voice.mjs'
 import {rollover} from './activity.mjs'
 import {addressed} from './ask.mjs'
 import {enabled} from './features.mjs'
@@ -51,7 +52,8 @@ export function checkpoint(db,c,w){
 export async function count(db,cfg,m,cmd,hit){
  if(m.edited||m.sender_chat||m.from?.is_bot||!m.from||cmd||hit&&/^(delete|mute)/.test(hit.action))return
  if(addressed(m.text||m.caption||''))return
- if(!['text','sticker','photo','video','video_note','animation','audio','voice','document','contact','poll','location','dice','game','venue'].some(k=>m[k]))return
+ if(!['text','sticker','photo','video','video_note','animation','audio','voice','document','contact','poll','location','dice','game',
+   'venue'].some(k=>m[k]))return
  const c=m.chat.id,x=board(db,c),u=m.from.id
  if(m.media_group_id){
    if(x.albums.includes(m.media_group_id))return
@@ -79,12 +81,14 @@ export async function discount(db,c,ids){
  })
  if(removed)flushTop(db,c,x)
 }
-export function top({db,chat,actor,tr,send,cmd}){
+export function top({db,j,chat,actor,tr,send,cmd}){
  if(chat>=0||!enabled(db.cfg(chat),'top'))return
  const i=cmd.week?2:1
  const list=Object.entries(board(db,chat).people).filter(([,v])=>v[i]).sort((a,b)=>b[1][i]-a[1][i])
+ const title=cmd.week?tr('Топ недели','Топ тижня','Weekly top'):tr('Топ дня','Топ дня','Daily top')
+ if(!list.length)return send(title+'\n'+tr('Топ пока пуст.','Топ поки порожній.','No messages yet.'))
  const pos=list.findIndex(([id])=>+id===actor)+1
  const lines=list.slice(0,10).map(([,row],n)=>(['🥇','🥈','🥉'][n]||n+1+'.')+' '+row[0]+' · '+row[i])
- return send([cmd.week?tr('Топ недели','Топ тижня','Weekly top'):tr('Топ дня','Топ дня','Daily top'),...lines,
-   pos?tr('Ты на '+pos+' месте','Ти на '+pos+' місці','Your place: '+pos):tr('Ты пока вне топа','Ти поки поза топом','No rank yet')].join('\n'))
+ const place=pos?tr('Ты на '+pos+' месте','Ти на '+pos+' місці','Your place: '+pos):tr('Ты пока вне топа','Ти поки поза топом','No rank yet')
+ return send([title,...lines,place,say(db,j,'top',tr)].join('\n'))
 }

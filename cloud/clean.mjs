@@ -56,7 +56,8 @@ export async function clear(ctx,item,op){
  if(!item){
    const rows=(db.media?.get(chat)?.rows||db.get('media:'+chat,[])).filter(x=>x[0]>now()-172800&&x[1]===cmd.kind)
    const n=rows.reduce((a,x)=>a+x[3]-x[2]+1,0)
-   const text=tr('Нашла','Знайшла','Found')+' '+n+' · '+tr(...kinds[cmd.kind].split('|'))+'\n'+tr('Только то, что видела за 48 часов. Удалить?','Лише те, що бачила за 48 годин. Видалити?','Only messages I saw in the last 48 hours. Delete?')
+   const text=tr('Нашла','Знайшла','Found')+' '+n+' · '+tr(...kinds[cmd.kind].split('|'))+'\n'+tr('Только то, что видела за 48 часов.',
+     'Лише те, що бачила за 48 годин.','Only messages I saw in the last 48 hours.')+(n?' '+say(db,j,'clean',tr):'')
    if(!n)return send(text)
    return card(chat,text,{actor,rows},[[[tr('Удалить','Видалити','Delete'),'clear'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
  }
@@ -72,7 +73,7 @@ export async function clear(ctx,item,op){
    for(const [t,,a,b] of item.rows)if(t>now()-172800)for(let id=a;id<=b;id++)j.ids.push(id)
  }
  await remove(chat,j.ids)
- const text=tr('Обработано','Опрацьовано','Processed')+' · '+j.ids.length+' · '+actor
+ const text=tr('Обработано','Опрацьовано','Processed')+' · '+j.ids.length+' · '+(j.m.from.first_name?j.m.from.first_name+' · ':'')+actor
  await journal(ctx,chat,d=>send(text,{},d));await send(text)
  db.del(key)
  const data=db.media?.get(chat)||{rows:db.get('media:'+chat,[])}

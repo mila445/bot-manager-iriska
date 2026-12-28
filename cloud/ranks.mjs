@@ -22,12 +22,18 @@ export function roster(db,c,tr){
  const cfg=db.cfg(c),rows={...cfg.ranks}
  if(!cfg.resigned&&db.env.OWNER_ID)rows[db.env.OWNER_ID]={n:6,name:cfg.creatorName||db.env.OWNER_ID}
  const titles=rankTitles(tr)
+ const names=new Map(db.writers?.rooms?.[c]||[])
  return titles.flatMap((title,i)=>{
-   const users=Object.entries(rows).filter(([,v])=>v.n===i+1).map(([id,v])=>'• '+(v.name||id))
+   const users=Object.entries(rows).filter(([,v])=>v.n===i+1).map(([id,v])=>{
+     const name=v.name&&String(v.name)!==id?v.name:names.get(+id)
+     return '• '+(name?name+' · '+id:id)
+   })
    return users.length?[title+'\n'+users.join('\n')]:[]
  }).reverse().join('\n\n')||tr('Ранги ещё не раздали','Ранги ще не роздали','No ranks assigned yet')
 }
-export const rights=tr=>tr('1 · шутка\n2 · мут\n3 · + пред\n4 · + ранги до 2\n5 · + кик, бан, очистка, ранги до 4\n6 · настройки и ранги до 5','1 · жарт\n2 · мут\n3 · + пред\n4 · + ранги до 2\n5 · + кік, бан, очищення, ранги до 4\n6 · налаштування та ранги до 5','1 · joke\n2 · mute\n3 · + warn\n4 · + grant up to 2\n5 · + kick, ban, clear, grant up to 4\n6 · settings and grants up to 5')
+export const rights=tr=>tr('1 · шутка\n2 · мут\n3 · + пред\n4 · + ранги до 2\n5 · + кик, бан, очистка, ранги до 4\n6 · настройки и ранги до 5',
+  '1 · жарт\n2 · мут\n3 · + пред\n4 · + ранги до 2\n5 · + кік, бан, очищення, ранги до 4\n6 · налаштування та ранги до 5',
+  '1 · joke\n2 · mute\n3 · + warn\n4 · + grant up to 2\n5 · + kick, ban, clear, grant up to 4\n6 · settings and grants up to 5')
 export function rankCommand(name){
  const m=name.match(/^(повысить|підвищити|promote|понизить|понизити|demote) ([1-6])(?: (\d+))?$/u)
  if(m)return {cmd:'assign',n:+m[2],down:/^(пони|dem)/.test(name),target:+m[3]}
@@ -38,4 +44,9 @@ export function rankCommand(name){
  if(/^(восстановить владельца|відновити власника|restore owner)$/.test(name))return {cmd:'restore'}
 }
 
-export const rankTitles=tr=>tr('🤡 Клоун|Младший модератор|Модератор|Старший модератор|Главный администратор|Владелец','🤡 Клоун|Молодший модератор|Модератор|Старший модератор|Головний адміністратор|Власник','🤡 Clown|Junior moderator|Moderator|Senior moderator|Head admin|Owner').split('|')
+export const rankTitles=tr=>tr('🤡 Клоун|Младший модератор|Модератор|Старший модератор|Главный администратор|Владелец',
+  '🤡 Клоун|Молодший модератор|Модератор|Старший модератор|Головний адміністратор|Власник',
+  '🤡 Clown|Junior moderator|Moderator|Senior moderator|Head admin|Owner').split('|')
+
+export const legend=tr=>rankTitles(tr).slice(0,5).map((x,i)=>(i+1)+' · '+x).join('\n')
+export const mark=(cfg,id,n)=>(cfg.ranks?.[id]?.n===n?'✓ ':'')+n

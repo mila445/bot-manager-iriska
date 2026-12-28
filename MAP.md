@@ -70,7 +70,7 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `features.mjs` — список функций, таймеров и событий. `cleanup` — общая очередь удаления. «Обновить связь» в личке создателя.
 - `live.mjs` — стенд с ограничениями скорости. `foundation.test.mjs` — очередь и события.
 - `ranks.mjs`, `ranks.test.mjs` — повысить, понизить, снять ранг, ранги, покинуть пост, восстановить владельца. В настройках чата ranks, migrated, resigned и joined.
-- `menu.mjs`, `voice.mjs`, `menu.test.mjs` — /start, 🍬 Меню, настройки, фразы. Ключи menu, keyboard, input, open и voice. В чате flags, timers, lang.
+- `menu.mjs`, `voice.mjs`, `menu.test.mjs`, `screens.test.mjs` — /start, 🍬 Меню, настройки, фразы. Ключи menu, keyboard, input, open и voice. В чате flags, timers, lang.
 - `welcome.mjs`, `welcome.test.mjs` — знакомство с группой, выбор журнала, приветствие. Ключи wizard и joins, настройки welcome и lastGreeting.
 - `clean.mjs`, `clean.test.mjs` — фильтры и «Ириска очистить …». media — интервалы номеров, notice — частота замечаний.
 - `reports.mjs`, `reports.test.mjs` — жалоба ответом, решения в журнале. report — состояние карточки, reports — лимит, reportMinutes — срок мута.

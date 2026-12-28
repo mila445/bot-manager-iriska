@@ -1,3 +1,4 @@
+import {say} from './voice.mjs'
 import {rank,rankTitles,allowed,assign} from './ranks.mjs'
 import {duration,config,key,trigger} from './rules.mjs'
 import {working} from './journal.mjs'
@@ -27,7 +28,8 @@ export function roleplay(ctx){
    'Відповідай цим словом на повідомлення того, кого обіймаєш.','Reply with this word to the person you want to hug.'))
  const phrase=cmd.phrase,space=phrase.indexOf(' '),hug=labels[phrase]==='обнять'
  const action=local[phrase]?.[lang]||phrase.slice(space+1)
- const text=cmd.adult?actor+' → '+(cmd.target||m.reply_to_message.from.id)+'\n'+action:hug?tr(a+' и '+b+' крепко обнимаются',a+' і '+b+' міцно обіймаються',a+' and '+b+' share a big hug'):
+ const text=cmd.adult?actor+' → '+(cmd.target||m.reply_to_message.from.id)+'\n'+action:hug?tr(a+' и '+b+' крепко обнимаются',
+   a+' і '+b+' міцно обіймаються',a+' and '+b+' share a big hug'):
    a+' · '+b+'\n'+action
  return send(phrase.slice(0,space)+' '+text+(cmd.note?'\n💬 «'+cmd.note+'»':'')).then(()=>{
    const sticker=db.get('sticker:'+labels[phrase])
@@ -43,7 +45,8 @@ export async function changeRank({cmd,db,j,m,actor,chat,member,send,tr}){
  const name=(cmd.target?null:j.name)||a.user?.first_name||db.cfg(chat).ranks?.[target]?.name||String(target)
  if(!assign(db,chat,actor,target,cmd.n,name))return
  const title=rankTitles(tr)[cmd.n-1]||tr('участник','учасник','member')
- return send('🎖 '+name+tr(' теперь ',' тепер ',' is now ')+title.toLowerCase())
+ const phrase=say(db,j,cmd.down?'demote':'promote',tr)
+ return send('🎖 '+(phrase.includes('{name}')?phrase.replace('{name}',()=>name)+title.toLowerCase():phrase+' · '+name+' · '+title))
 }
 export async function settingsPrompt(ctx,label){
  const {actor,chat,db,member,send,tr,owner}=ctx
@@ -154,18 +157,20 @@ export async function moderationCommand(ctx,actions){
  }
  return moderate(task)
 }
-export function sanctionText(task,tr){
+export function sanctionText(task,{db,j,tr}){
  const {name,target,op,seconds,reason}=task,n=name||target
  const minutes=seconds/60
  const end=minutes%10,teens=minutes%100>=11&&minutes%100<=14
  const unit=teens?2:end===1?0:end>=2&&end<=4?1:2
  const time=minutes===60?tr('час','годину','one hour'):minutes===1440?tr('сутки','добу','one day'):
-   minutes===10080?tr('неделю','тиждень','one week'):minutes+' '+tr(['минута','минуты','минут'][unit],['хвилина','хвилини','хвилин'][unit],minutes===1?'minute':'minutes')
+   minutes===10080?tr('неделю','тиждень','one week'):minutes+' '+tr(['минута','минуты','минут'][unit],['хвилина','хвилини','хвилин'][unit],
+     minutes===1?'minute':'minutes')
+ const phrase=op==='mute'?say(db,j,op,tr):''
  const text={
-   mute:tr('🔇 '+n+' молчит '+time,'🔇 '+n+' мовчить '+time,'🔇 '+n+' muted for '+time),
+   mute:'🔇 '+(phrase.includes('{name}')?phrase.replace('{name}',()=>n):phrase+' · '+n+' · ')+time,
    unmute:tr('🔊 '+n+' снова может писать','🔊 '+n+' знову може писати','🔊 '+n+' can write again'),
    kick:tr('🚪 '+n+' больше не в чате','🚪 '+n+' більше не в чаті','🚪 '+n+' removed from chat'),
-   ban:tr('⛔ Бан · '+n,'⛔ Бан · '+n,'⛔ Banned · '+n),
+   ban:op==='ban'&&'⛔ '+say(db,j,op,tr)+' · '+n,
    unban:tr('✅ Бан снят · '+n,'✅ Бан знято · '+n,'✅ Unbanned · '+n)
  }[op]
  return text+(reason&&reason!=='—'?' · '+reason.slice(0,300):'')

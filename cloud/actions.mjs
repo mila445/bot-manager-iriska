@@ -4,7 +4,7 @@ import {record} from './activity.mjs'
 import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
 import {respond,rememberWriter} from './ask.mjs'
 import {callStaff,decide} from './calls.mjs'
-import {working,kyiv,journal,entry} from './journal.mjs'
+import {working,kyiv,journal,entry,identity} from './journal.mjs'
 import {posts} from './posts.mjs'
 import {fight,sanction,undoFight} from './fights.mjs'
 import {sticker} from './stickers.mjs'
@@ -145,7 +145,7 @@ export async function execute(db,j){
    if(cmd.cmd==='assign')return changeRank(ctx)
    if(cmd.cmd==='ranks')return send(roster(db,chat,tr).slice(0,4096),keyboard([button(tr('Что даёт ранг','Права рангу','Rank powers'),'powers')]))
    if(m.data==='powers')return ack(rights(tr))
-   if(cmd.cmd==='resign'&&level)return card(chat,tr('Покинуть пост?','Залишити пост?','Resign?'),{actor,resign:true},[[[tr('Уйти','Піти','Resign'),'resign'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
+   if(cmd.cmd==='resign'&&level)return card(chat,say(db,j,'resign',tr),{actor,resign:true},[[[tr('Уйти','Піти','Resign'),'resign'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
    if(cmd.cmd==='restore'&&creator(db,actor)){db.save(chat,{...cfg,resigned:false});return send('🎖 6')}
  }
  async function remove(c,ids){
@@ -173,7 +173,7 @@ export async function execute(db,j){
      if(!j.reportOnly)for(const entry of j.batch){
        if(policy.policy?.except?.includes(entry.target))continue
        const a=await member(c,entry.target)
-       if(present(a)&&!a.user?.is_bot)eligible.push(entry)
+       if(present(a)&&!a.user?.is_bot)eligible.push({...entry,name:entry.name||a.user?.first_name})
      }
      if(!eligible.length||!working(db.cfg(c)))return
      j.evidence??=eligible.map(x=>x.id).sort((a,b)=>a-b)
@@ -183,7 +183,7 @@ export async function execute(db,j){
      if(!j.deleted.length)return
      await remove(c,j.deleted.map(x=>x.id))
      j.reportOnly=true
-     const note=tr(...actions.delete)+' × '+j.deleted.length+' · '+reason+'\n'+j.deleted.map(x=>x.target).join(', ')
+     const note=tr(...actions.delete)+' × '+j.deleted.length+' · '+reason+'\n'+j.deleted.map(x=>identity(policy,x.target,x.name)).join(', ').slice(0,3400)
      return journal(ctx,c,d=>send(note,{},d))
    }
    if(channel){
@@ -191,6 +191,7 @@ export async function execute(db,j){
    }else if(!j.applied){
      const a=await member(c,target)
      if(a.user?.is_bot)return
+     task.name||=(m.from?.id===target&&m.from.first_name)||a.user?.first_name
      if(['creator','administrator'].includes(a.status))return by?send(tr('Не могу наказать админа Telegram','Не можу покарати адміна Telegram','I can’t punish a Telegram admin')):undefined
      if(op==='ban'?!['member','restricted','left'].includes(a.status):
         op==='unban'?!['member','kicked','left'].includes(a.status):op==='unmute'?!['member','restricted'].includes(a.status):
@@ -245,7 +246,7 @@ export async function execute(db,j){
      if(task.op==='warn'&&!j.warning.third)await warningCard(ctx,task,info.text)
      else await send(info.text,{},c)
    }else if(manual||undo||j.sanction){
-     await send(sanctionText(task,tr),thread?{message_thread_id:thread}:{},c)
+     await send(sanctionText(task,ctx),thread?{message_thread_id:thread}:{},c)
    }
    if(!undo&&(manual||op==='delete'||op==='mute'||channel))await remove(c,series||[id])
    await journal(ctx,c,d=>{
