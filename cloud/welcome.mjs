@@ -80,7 +80,7 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    let a={},info={}
    try{a=await member(c,+env.BOT_ID);info=await call('getChat',{chat_id:c})}catch(e){if(!e.permanent)throw e}
    const ok=a.can_delete_messages&&a.can_restrict_members
-   text=ok?'✅':tr('Дай мне права удалять сообщения и блокировать участников.','Дай права видаляти повідомлення й блокувати учасників.','Allow me to delete messages and restrict members.')
+   text=ok?tr('✅ Прав хватает: могу удалять сообщения и блокировать. Жми «Пропустить», идём дальше.','✅ Прав вистачає: можу видаляти повідомлення й блокувати. Тисни «Пропустити», йдемо далі.','✅ I have the rights I need. Tap Skip to continue.'):tr('Дай мне права удалять сообщения и блокировать участников.','Дай права видаляти повідомлення й блокувати учасників.','Allow me to delete messages and restrict members.')
    if((info.type||w.type)!=='supergroup'||w.type==='group'&&!info.id)text+='\n'+tr('Для супергруппы включи видимую историю для новичков.','Увімкни видиму історію для новачків.','Enable visible history for newcomers to upgrade.')
    rows.push([b(tr('Проверить ещё раз','Перевірити знов','Check again'),'check')])
  }

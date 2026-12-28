@@ -4,6 +4,7 @@ import {helpText} from './catalog.mjs'
 import {say} from './voice.mjs'
 export const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export const languages=['🇺🇦 Українська','🇷🇺 Русский','🇬🇧 English']
+const span=(n,tr)=>!n?tr('не удалять','не видаляти','keep'):n<60?n+tr(' сек',' с',' sec'):n<3600?n/60+tr(' мин',' хв',' min'):n/3600+tr(' ч',' год',' h')
 export const groups=(db,id,min=5)=>db.exec("SELECT k,v FROM state WHERE k LIKE 'chat:%'").map(({k,v})=>[+k.slice(5),JSON.parse(v)]).filter(([c,cfg])=>c<0&&(cfg.dest||cfg.joined==='home')&&rank(db,c,id,cfg)>=min)
 const grid=a=>a.reduce((rows,b,i)=>{if(i%2===0)rows.push([]);rows.at(-1).push(b);return rows},[])
 export async function menu(ctx){
@@ -88,7 +89,7 @@ export async function menu(ctx){
          db.set('input:'+actor,{key,c,end:time+600})
          body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
        }
-       body+='\n'+escape(key==='welcome'?cfg.welcome||'{имя} · {чат}':key==='rules'?cfg.rulesText||'—':policy.rules?.map(x=>x[1]).join(', ')||'—')
+       body+='\n'+escape(key==='welcome'?cfg.welcome||tr('Привет, малыш, добро пожаловать в чат','Привіт, малюче, ласкаво просимо до чату','Hey there, welcome to the chat!'):key==='rules'?cfg.rulesText||'—':policy.rules?.map(x=>x[1]).join(', ')||'—')
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(write&&key==='log')rows.push([b(tr('Выбрать журнал','Обрати журнал','Choose log'),'log.pick')])
@@ -122,11 +123,11 @@ export async function menu(ctx){
        db.save(c,cfg)
        rows.push([b(cfg.fightAuto?tr('Только звать','Лише кликати','Alerts only'):tr('Разрешить мут','Дозволити мут','Allow mutes'),'fights.auto.'+Number(!cfg.fightAuto),c,page,'danger')])
        body+='\n'+tr('Начавший / второй','Перший / другий','Starter / responder')
-       for(const k of ['firstMinutes','secondMinutes'])rows.push([5,15,30,60].map(n=>b(((cfg[k]||(k==='firstMinutes'?15:5))===n?'✓ ':'')+n+' min','fights.'+k+'.'+n)))
+       for(const k of ['firstMinutes','secondMinutes'])rows.push([5,15,30,60].map(n=>b(((cfg[k]||(k==='firstMinutes'?15:5))===n?'✓ ':'')+span(n*60,tr),'fights.'+k+'.'+n)))
      }
      if(write&&key==='reports'){
        if(act==='minutes'){cfg.reportMinutes=+arg;db.save(c,cfg)}
-       rows.push([5,15,30,60].map(n=>b((n===(cfg.reportMinutes||15)?'✓ ':'')+n+' min','reports.minutes.'+n)))
+       rows.push([5,15,30,60].map(n=>b((n===(cfg.reportMinutes||15)?'✓ ':'')+span(n*60,tr),'reports.minutes.'+n)))
      }
      if(write&&key==='language'){
        if(act==='set'){cfg.lang=arg;db.save(c,cfg)}
@@ -137,8 +138,8 @@ export async function menu(ctx){
        const names=tr('Замечания|Приветствие|Ответы|Меню|Беседа|РП|Наказания','Зауваження|Вітання|Відповіді|Меню|Бесіда|РП|Покарання','Notices|Welcome|Replies|Menus|Talk|RP|Sanctions').split('|')
        if(act==='pick'){
          back=key
-         rows.push(...grid([15,60,120,300,900,3600,0].map(n=>b(n?n+' s':tr('Оставить','Залишити','Keep'),'timers.set.'+arg+'.'+n))))
-       }else rows.push(...Object.keys(delays).map((k,i)=>[b(names[i]+' '+(cfg.timers?.[k]??delays[k])+'s','timers.pick.'+k)]))
+         rows.push(...grid([15,60,120,300,900,3600,0].map(n=>b(span(n,tr),'timers.set.'+arg+'.'+n))))
+       }else rows.push(...Object.keys(delays).map((k,i)=>[b(names[i]+' · '+span(cfg.timers?.[k]??delays[k],tr),'timers.pick.'+k)]))
      }
      rows.push([b(tr('📖 Подробнее','📖 Докладніше','📖 Learn more'),key+'.more')])
    }

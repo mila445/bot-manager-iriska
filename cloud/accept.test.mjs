@@ -6,6 +6,10 @@ import {readFileSync} from 'node:fs'
 import {fixture} from './harness.mjs'
 import {Engine} from './engine.mjs'
 import {setup} from './setup.mjs'
+import {blocked} from './clean.mjs'
+import {screen} from './sieve.mjs'
+import {parseAI} from './ai.mjs'
+import {vision} from './stickers.mjs'
 let clock=Date.now()
 Date.now=()=>clock
 function live(settings={}){
@@ -97,4 +101,26 @@ test('страница /setup разрешает браузеру прислат
  assert.equal(r.status,200)
  assert.notEqual(r.headers.get('Referrer-Policy'),'no-referrer')
  assert.equal(JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8')).name,'bot-manager-iriska')
+})
+
+// Версия 0.6, найдено при проверке.
+test('запрет ссылок не трогает точку без пробела',()=>{
+ const cfg={flags:{links:true}}
+ for(const text of ['ок.пошли','да.нет.наверное','привет.как дела','ха.ха','файл.txt скинь','сегодня 28.12.2026','@vasya привет'])assert.equal(blocked({text},cfg),undefined,text)
+ for(const text of ['https://x.com/a','t.me/abc','www.abc.com','tg://join?invite=1'])assert.equal(blocked({text},cfg),'links',text)
+ assert.equal(blocked({text:'site.ua',entities:[{type:'url',offset:0,length:7}]},cfg),'links')
+})
+test('ответ модели в ```json понимается',()=>{
+ assert.deepEqual(parseAI('fight',{response:'```json\n{"reaction":"stop","confidence":1.0}\n```'}),{reaction:'stop',confidence:1})
+ assert.equal(parseAI('fight',{response:'```json\nмусор\n```'}),null)
+})
+test('сито зовёт ИИ на прямую грубость ответом',()=>{
+ for(const text of ['ты чмо','шлюха ты','закрий рота, тварюко','иди нахуй','ебало закрой','ты гондон','еблан','дэбил','козел'])assert.ok(screen({text,reply_to_message:{from:{id:2}}}),text)
+ for(const text of ['природа красивая','ну что, пошли?','скукота','купил машину'])assert.ok(!screen({text,reply_to_message:{from:{id:2}}}),text)
+})
+
+test('стикер: ответ «Safe for…» это safe, непонятный ответ это review',async()=>{
+ const net=async url=>String(url).includes('/getFile')?Response.json({ok:true,result:{file_path:'a.webp',file_size:16}}):new Response(new TextEncoder().encode('RIFF0000WEBP0000'))
+ for(const [say,want] of [['safe for','safe'],['Safe.','safe'],['porn','porn'],['I am not sure','review'],['','review']])
+   assert.equal(await vision({BOT_TOKEN:'x',AI:{run:async()=>({response:say})}},{file:'f'},net),want,say)
 })

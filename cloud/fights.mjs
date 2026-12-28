@@ -18,7 +18,7 @@ export async function fight(ctx){
  const ask=()=>review({action:'review',reason:tr('Ссора · нужна проверка','Сварка · потрібна перевірка','Argument · check needed')})
  if(!j.decision){
    const x=db.get(key),active=x?.end>now(),r=j.result
-   if(!r||r.confidence<.93){db.del(key);return ask()}
+   if(!r||['attack','stop'].includes(r.reaction)&&r.confidence<.93){db.del(key);return ask()}
    if(r.reaction==='neutral')return
    if(r.reaction==='laugh'){if(active&&actor!==x.first)db.del(key);return}
    if(!active){

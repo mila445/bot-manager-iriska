@@ -9,10 +9,11 @@ export function cleanCommand(name){
  const kind=kinds.findIndex(x=>x.split('|').includes(m[1]))
  if(kind>=0)return {cmd:'clean',kind,direct:true}
 }
+// Голый домен (site.ua) отмечает сам Телеграм в entities. Самим по точке угадывать нельзя: «ок.пошли».
 export function blocked(m,cfg){
  if(m.forward_origin&&enabled(cfg,'forwards'))return 'forwards'
  if(enabled(cfg,'links')&&(
-   /(?:https?:\/\/|tg:\/\/|www\.|(?:^|[^\p{L}\d_@])(?:[\p{L}\d-]+\.)+[\p{L}]{2,}(?!\p{L}))/iu.test(m.text||m.caption||'')||
+   /(?:https?:\/\/|tg:\/\/|www\.|(?:^|[^\p{L}\d])(?:t|telegram)\.me\/)/iu.test(m.text||m.caption||'')||
    [...(m.entities||[]),...(m.caption_entities||[])].some(x=>['url','text_link'].includes(x.type))||
    m.reply_markup?.inline_keyboard?.flat().some(x=>x.url||x.login_url||x.web_app)))return 'links'
 }
