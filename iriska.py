@@ -1,4 +1,5 @@
 """Ириска — модерация Telegram и отдельный журнал."""
+import roleplay
 import queue
 import threading
 import urllib.error
@@ -16,7 +17,8 @@ KYIV = ZoneInfo("Europe/Kyiv")
 HELP = """🍬 Ириска · Команды
 Кто админ? — команда чата
 Кто я — мой профиль
-Ответь на сообщение участника
+Ответь на сообщение участника или укажи ID после команды
+Пример · Мут 123456789 2ч флуд
 Мут 24 — запретить писать на 24 минуты
 Мут 2ч флуд — на два часа за флуд
 Размут — вернуть право писать
@@ -27,7 +29,8 @@ HELP = """🍬 Ириска · Команды
 Бан спам — заблокировать за спам
 Разбан 12345 — разрешить вернуться по номеру участника
 Для отмены можно указать номер участника из журнала
-Настройки — журнал и язык
+РП — список ролевых действий
+Настройки — журнал, язык и РП 18+
 Помощь — открыть эту справку"""
 EN_HELP = """🍬 Iriska · Commands
 /staff — chat administrators
@@ -43,10 +46,11 @@ Reply to a member’s message
 /ban spam — block for spam
 /unban 12345 — allow rejoining by user ID
 Use a user ID from the log to undo a restriction
-/settings — log and language
+/rp — list roleplay actions
+/settings — log, language and 18+ RP
 /help — show this guide"""
 
-RU = {"помощь":"help", "ириска":"help", "кто админ":"staff",
+RU = {"рп":"rp", "рп команды":"rp", "рп-команды":"rp", "помощь":"help", "ириска":"help", "кто админ":"staff",
       "кто администратор":"staff", "админы":"staff", "кто я":"me",
       "настройки":"settings", "размут":"unmute", "снять мут":"unmute",
       "-мут":"unmute", "разбан":"unban", "варны":"warns",
@@ -55,6 +59,8 @@ EN = {"mute":"мут", "ban":"бан", "warn":"варн"}
 
 
 def command(raw):
+    if re.fullmatch(r"ириска,?\s+уйди (?:с|из) чата[.!]?", raw.strip(), re.I):
+        return "leave", "ru"
     text = re.sub(r"^(?:ириска\s+|!)", "", raw.strip(), flags=re.I).strip()
     key = " ".join(text.lower().split())
     if key in ("язык русский", "/lang ru", "язык английский", "/lang en"):
@@ -63,7 +69,7 @@ def command(raw):
         key = key[:-1].strip()
     if key in RU:
         return RU[key], "ru"
-    if re.fullmatch(r"(разбан|размут|снять мут|снять варн|варны|/unban|/unmute|/unwarn|/warns) [1-9][0-9]{0,15}",key):
+    if re.fullmatch(r"(кик|/kick|разбан|размут|снять мут|снять варн|варны|/unban|/unmute|/unwarn|/warns) [1-9][0-9]{0,15}",key):
         name, number = key.rsplit(" ",1)
         return (name[1:] if name.startswith("/") else RU[name]) + ":" + number, "en" if name.startswith("/") else "ru"
     if key.startswith("/") and key[1:] in RU.values():
@@ -176,6 +182,8 @@ class Bot:
     def __init__(self, db, api=telegram):
         self.db, self.api = db, api
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS roleplay(chat INTEGER PRIMARY KEY, adult INTEGER NOT NULL,
+          owner INTEGER, token TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS languages(uid INTEGER PRIMARY KEY, lang TEXT);
         CREATE TABLE IF NOT EXISTS warnings(case_id INTEGER PRIMARY KEY, chat INTEGER, target INTEGER, reason TEXT);
         CREATE INDEX IF NOT EXISTS by_member ON warnings(chat,target);
@@ -190,6 +198,16 @@ class Bot:
 
     def member(self, chat, uid):
         return self.api("getChatMember", chat_id=chat, user_id=uid)
+
+    def lookup(self, chat, uid):
+        if not 0 < uid < 2**52:
+            return None
+        try:
+            member = self.member(chat, uid)
+        except Failure:
+            return None
+        if member.get("user", {}).get("id") == uid:
+            return member
 
     def valid(self, chat, dest, owner):
         if chat == dest or self.member(chat, owner)["status"] != "creator":
@@ -208,7 +226,23 @@ class Bot:
         if not actor or actor["is_bot"] or msg.get("sender_chat") or msg.get("forward_origin"):
             return
         chat, uid = msg["chat"]["id"], actor["id"]
+        group = msg["chat"]["type"] in ("group", "supergroup")
+        if "query_id" in msg:
+            if group:
+                return roleplay.callback(self, msg)
+            return
         parsed = command(raw)
+        if parsed and parsed[0] == "leave":
+            owner = os.environ.get("IRISKA_OWNER_ID", "").strip()
+            if group and uid > 0 and str(uid) == owner and not msg.get("via_bot"):
+                self.api("leaveChat", chat_id=chat)
+                with self.db:
+                    self.db.execute("DELETE FROM roleplay WHERE chat=?", (chat,))
+            return
+        if not parsed and group:
+            action = roleplay.parse_action(raw)
+            if action:
+                return roleplay.play(self, msg, action)
         if not parsed:
             return
         text, lang = parsed
@@ -224,10 +258,15 @@ class Bot:
         if text == "help":
             return self.send(chat, guide)
         if text == "settings":
-            return self.send(chat, "Owner · /id in log, /link -100… in group, /unlink to disconnect.\n/lang ru · /lang en" if en else
+            info = ("Owner · /id in log, /link -100… in group, /unlink to disconnect.\n/lang ru · /lang en" if en else
                              "Владелец · Ириска номер в журнале, Ириска журнал -100… в группе, Ириска отключить журнал для отключения.\nЯзык русский · Язык английский")
-        if msg["chat"]["type"] not in ("group", "supergroup"):
+            if group and self.member(chat, uid)["status"] == "creator":
+                return roleplay.panel(self, chat, info, en)
+            return self.send(chat, info)
+        if not group:
             return
+        if text == "rp":
+            return roleplay.guide(self, chat)
         if text == "me":
             return self.send(chat, "👤 " + person(actor))
         if text == "staff":
@@ -281,7 +320,13 @@ class Bot:
         if text == "log":
             return
         member_id = None
-        if re.fullmatch(r"(unmute|unban|warns|unwarn):[0-9]+", text):
+        explicit = re.fullmatch(r"(мут|бан|варн|предупреждение)\s+([1-9][0-9]{0,15})(?:\s+(.+))?", text, re.I | re.S)
+        if explicit and not msg.get("reply_to_message"):
+            verb, member_id, rest = explicit.groups()
+            if verb.lower() == "мут" and not rest:
+                return self.send(chat, "Reply or specify ID and duration." if en else "Ответьте на сообщение или укажите ID и срок.")
+            text = verb + " " + (rest or "")
+        if re.fullmatch(r"(kick|unmute|unban|warns|unwarn):[0-9]+", text):
             text, member_id = text.split(":")
         if text in ("unmute","unban","kick","warns","unwarn"):
             action = (text, 0, "—")
@@ -294,7 +339,10 @@ class Bot:
             return
         src = msg.get("reply_to_message", {})
         if member_id:
-            user = self.member(chat,int(member_id))["user"]
+            member = self.lookup(chat, int(member_id))
+            if not member:
+                return self.send(chat, "Unknown user ID." if en else "Не удалось проверить ID участника.")
+            user = member["user"]
             src = {"from":user,"chat":msg["chat"]}
         target = src.get("from")
         if not target or src.get("sender_chat") or target["is_bot"] or src["chat"]["id"] != chat:
@@ -369,7 +417,8 @@ class Bot:
                 self.send(chat, "Check status and log." if en else "Проверьте статус и журнал.")
             return
         try:
-            evidence = forward(src["message_id"])
+            # For a direct ID action the command itself is the audit record.
+            evidence = forward(src.get("message_id", mid))
         except Failure:
             stage("нет оригинала")
             return self.send(chat, f"#{case} Forwarding failed. No action taken." if en else f"№{case} Оригинал не удалось переслать. Наказание не применено.")
@@ -409,7 +458,7 @@ class Bot:
             return self.send(chat, f"#{case} Check log and member status. Cleanup cancelled." if en else f"№{case} Отчёт не подтверждён. Проверьте журнал и наказание. Очистка отменена.")
         stage("записано", report=logged)
         failed = False
-        for item in (src["message_id"], mid, notice):
+        for item in dict.fromkeys((src.get("message_id", mid), mid, notice)):
             try:
                 self.api("deleteMessage", chat_id=chat, message_id=item)
             except Failure:
@@ -422,7 +471,8 @@ class Bot:
 
 
 def candidate(msg):
-    return command(msg.get("text","")) is not None
+    raw = msg.get("text", "")
+    return command(raw) is not None or roleplay.parse_action(raw) is not None
 
 
 class Dispatcher:
@@ -451,7 +501,14 @@ class Dispatcher:
         with self.db:
             for item in updates:
                 msg = item.get("message", {})
-                if "chat" not in msg or not candidate(msg):
+                query = item.get("callback_query")
+                if query and query.get("data", "").startswith("rp:"):
+                    source = query.get("message") or {}
+                    if "chat" not in source or not source.get("date"):
+                        continue
+                    msg = {"chat": source["chat"], "message_id": source["message_id"],
+                           "from": query["from"], "operation": query["data"][3:], "query_id": query["id"]}
+                elif "chat" not in msg or not candidate(msg):
                     continue
                 uid = item["update_id"]
                 if self.db.execute("INSERT OR IGNORE INTO inbox VALUES(?,?)",
@@ -536,7 +593,7 @@ def main():
         while True:
             pool.check()
             try:
-                updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message"])
+                updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query"])
             except Failure:
                 print("Не удалось получить события Telegram.", flush=True)
                 time.sleep(5)
