@@ -90,3 +90,5 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `access.mjs`, `inactive.mjs`, `access.test.mjs` — Права команд в chat.access. Неактив и Кик неактив используют chat.tracking, people.lastSeen и nickname. Подтверждённая пачка до 50 человек идёт через jobs и moderate.
 - `life.mjs`, `life.test.mjs` — Жизнь чата. В flags независимые bio (+ник, +девиз), rep (+, Спасибо), awards (Наградить), pairs (Брак, Развод), notes (+заметка, Заметка, Заметки), draw. Ключи bio:чат:человек, thanks:чат:автор:получатель, pair:чат:человек, notes:чат.
 - `draw.mjs` — Розыгрыш 2 часа 1 Книга. Участники и итог в draw:чат:событие. Таймер в jobs, повтор отправляет уже выбранных победителей.
+
+`cloud/roleplay.mjs` – все тексты РП, обычные и 18+. Меняешь шутку – только там. Имена в именительном падеже, пол не угадывать.

@@ -156,6 +156,16 @@ export async function menu(ctx){
        db.set('wizard:'+actor,{c,step:2})
        return (await import('./welcome.mjs')).wizard({...ctx,m:{...m,query:null}})
      }
+     if(write&&key==='rp'&&(await ctx.member(c,actor)).status==='creator'){
+       if(act==='adult'&&['on','off'].includes(arg)){cfg.adult=arg==='on';delete cfg.adultRequest;db.save(c,cfg)}
+       if(act==='adult'&&arg==='ask'){
+         body='🔞 '+tr('Шутки станут грубыми и пошлыми, их увидит весь чат. Включай, только если всем есть 18 лет.\nКто не хочет участвовать, пишет «РП стоп».',
+           'Жарти стануть грубими й вульгарними, їх побачить увесь чат. Вмикай, лише якщо всім є 18 років.\nХто не хоче брати участь, пише «РП стоп».',
+           'Jokes get rude and dirty, and the whole chat sees them. Only turn this on if everyone is 18 or older.\nAnyone can opt out with “RP stop”.')
+         rows=[[b(tr('Всем есть 18, включить','Усім є 18, увімкнути','Everyone is 18+, turn on'),'rp.adult.on',c,page,'danger')]];back='rp'
+       }else rows.push([b(cfg.adult?tr('🔞 Выключить 18+','🔞 Вимкнути 18+','🔞 Turn off 18+'):tr('🔞 Включить 18+','🔞 Увімкнути 18+','🔞 Turn on 18+'),
+         cfg.adult?'rp.adult.off':'rp.adult.ask')])
+     }
      if(write&&key==='ai'){
        if(act==='abuse'){cfg.abuse=arg==='1';db.save(c,cfg)}
        rows.push([b((cfg.abuse?'✅ ':'○ ')+tr('Оскорбления','Образи','Insults'),'ai.abuse.'+Number(!cfg.abuse))])

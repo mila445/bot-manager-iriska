@@ -1,3 +1,4 @@
+import {line} from './roleplay.mjs'
 import {icon} from './style.mjs'
 import {person,linked,escape} from './person.mjs'
 import {say} from './voice.mjs'
@@ -41,11 +42,15 @@ export function roleplay(ctx){
  if(!b)return hint(ctx,tr('Ответь этим словом на сообщение того, кого обнимаешь.',
    'Відповідай цим словом на повідомлення того, кого обіймаєш.','Reply with this word to the person you want to hug.'))
  const phrase=cmd.phrase,space=phrase.indexOf(' '),hug=labels[phrase]==='обнять'
+ // «РП стоп»: человека не трогаем грубыми шутками, даже если в группе включено 18+.
+ const quiet=!!db.get('norp:'+chat+':'+(cmd.target||other?.id)),adult=!!db.cfg(chat).adult&&!quiet
+ if(cmd.adult&&quiet)return hint(ctx,tr('Этот человек в РП 18+ не играет.','Ця людина в РП 18+ не грає.','This person opted out of 18+ RP.'))
+ const fun=line(labels[phrase],{lang,adult,a,b})
  const action=local[phrase]?.[lang]||phrase.slice(space+1)
  const text=cmd.adult?actor+' → '+(cmd.target||m.reply_to_message.from.id)+'\n'+action:hug?tr(a+' и '+b+' крепко обнимаются',
    a+' і '+b+' міцно обіймаються',a+' and '+b+' share a big hug'):
    a+' · '+b+'\n'+action
- return send('',linked(phrase.slice(0,space)+' '+text+(cmd.note?'\n💬 «'+escape(cmd.note)+'»':''))).then(()=>{
+ return send('',linked((fun||phrase.slice(0,space)+' '+text)+(cmd.note?'\n💬 «'+escape(cmd.note)+'»':''))).then(()=>{
    const sticker=db.get('sticker:'+labels[phrase])
    if(sticker)return call('sendSticker',{chat_id:chat,sticker,message_thread_id:m.message_thread_id})
  })

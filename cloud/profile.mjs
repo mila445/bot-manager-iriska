@@ -1,4 +1,4 @@
-import {lifeProfile} from './life.mjs'
+import {lifeProfile,nickname,lifeOn} from './life.mjs'
 import {icon} from './style.mjs'
 import {activity,cool,span,past} from './activity.mjs'
 import {warnings} from './warnings.mjs'
@@ -16,6 +16,11 @@ const endings=[
  ['Посчитала до последней точки.','Порахувала до крапки.','Counted every last dot.'],
  ['Держи свежую сводку.','Тримай свіжий підсумок.','Here’s the latest.']
 ]
+// Шуточная роль меняется раз в день, у каждого своя. Без пола.
+const roles=[['главный по мемам','головний по мемах','head of memes'],['ночная сова','нічна сова','night owl'],['генератор хаоса','генератор хаосу','chaos generator'],
+ ['голос разума','голос розуму','voice of reason'],['мастер паузы','майстер паузи','master of silence'],['двигатель сплетен','двигун пліток','gossip engine'],
+ ['душа компании','душа компанії','life of the party'],['тёмная лошадка','темна конячка','dark horse'],['охотник за стикерами','мисливець за стікерами','sticker hunter'],
+ ['профессор чата','професор чату','chat professor'],['легенда в отпуске','легенда у відпустці','legend on vacation'],['тайный агент','таємний агент','secret agent']]
 const date=t=>new Intl.DateTimeFormat('ru',{timeZone:'Europe/Kyiv'}).format(t*1000)
 function caption(ctx,u){
  const {chat:c,db,tr,lang,j}=ctx,cfg=db.cfg(c),x=board(db,c),a=past(db,c,u.id)
@@ -26,8 +31,10 @@ function caption(ctx,u){
  const heat=cool(a.heat||0,x.day-(a.day||0))+today
  const {bar,mood}=activity(heat,x.ref||20,db)
  const label=u.first_name||cfg.ranks?.[u.id]?.name||name||tr('Участник','Учасник','Member')
- const lines=['👤 <b>'+escape(label===String(u.id)?tr('Участник','Учасник','Member'):label)+'</b>',(level?icon(db,'r'+level):'🎖')+' '+title]
- lines.push(...lifeProfile(db,c,u.id,tr))
+ const real=label===String(u.id)?tr('Участник','Учасник','Member'):label,nick=nickname(db,c,u.id)
+ const lines=['👤 <b>'+escape(nick||real)+'</b>'+(nick&&nick!==real?' ('+escape(real)+')':''),(level?icon(db,'r'+level):'🎖')+' '+title]
+ if(c<0)lines.push('🎭 '+tr('Сегодня · ','Сьогодні · ','Today · ')+tr(...roles[(u.id+x.day*7)%roles.length]))
+ lines.push(...lifeProfile(db,c,u.id,tr),'')
  if(c>0)lines.push('ID '+u.id)
  if(since){
    const duration=span(Math.abs(since)*1000,Date.now(),lang)
@@ -47,7 +54,7 @@ function caption(ctx,u){
  const labels=tr(['преды','муты','кики','баны'],['преди','мути','кіки','бани'],['warnings','mutes','kicks','bans'])
  lines.push('📒 '+(values.some(Boolean)?tr('За всё время: ','За весь час: ','All time: ')+labels.map((l,i)=>l+' '+values[i]).join(' · '):
    tr('Чист, ни одного наказания','Чисто, жодного покарання','No penalties')))
- lines.push(tr(...endings[Math.abs(j.id)%8]))
+ lines.push('',!nick&&c<0&&u.id===j.m.from?.id&&lifeOn(cfg,'bio')?tr('Хочешь свой ник? Напиши: +ник Сова','Хочеш свій нік? Напиши: +нік Сова','Want a nickname? Try: +nick Owl'):tr(...endings[Math.abs(j.id)%8]))
  return lines.join('\n')
 }
 async function avatar(db,call,id){

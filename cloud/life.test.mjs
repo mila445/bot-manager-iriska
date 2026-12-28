@@ -3,7 +3,7 @@ const on=(f,key)=>f.config({flags:{[key]:true},migrated:true})
 const reply=(f,t,a=7,b=9)=>f.send(t,a,{reply_to_message:f.msg('текст',b,{from:{id:b,first_name:'Лис'}})})
 const settle=async f=>{for(let n=0;n<4;n++)await f.tick(2)}
 live('Ник и девиз · выключены, ссылки запрещены, профиль после сна',async f=>{
- await f.send('+ник Тень',7);assert.equal(f.last(),undefined)
+ f.config({flags:{bio:false}});await f.send('+ник Тень',7);assert.equal(f.last(),undefined)
  on(f,'bio');await f.send('+ник Сова',7);await settle(f)
  await f.send('+девиз Мир & чай',7);await settle(f)
  await f.send('+ник example.com',7);await settle(f);f.reset()
@@ -49,8 +49,8 @@ live('Отдельные переключатели и ограничение п
  f.chat=1;f.e.set('lang:1','ru');await f.send('/start')
  await f.press(/Мои чаты/);await f.press(/1001/);await f.press(/Жизнь чата/)
  await f.press(/Ник и девиз/);f.reset()
- assert.deepEqual(f.e.cfg(-1001).flags,{bio:true})
- f.chat=-1001;f.config({access:{nick:3}})
+ assert.deepEqual(f.e.cfg(-1001).flags,{bio:false})
+ f.chat=-1001;f.config({flags:{bio:true},access:{nick:3}})
  await f.send('+ник Сова',7);assert.equal(f.e.get('bio:-1001:7'),null)
 })
 live('Просроченный брак, запрет второй пары и бот',async f=>{

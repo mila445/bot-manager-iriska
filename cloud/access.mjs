@@ -12,7 +12,7 @@ const commands={
  settings:[2,'Настройки|Налаштування|Settings'],rules:[6,'Изменить правила|Змінити правила|Edit rules'],
  guard:[6,'Защита|Захист|Protection'],ai:[6,'ИИ|ШІ|AI'],ask:[0,'Вопросы|Запитання|Questions'],
  nick:[0,'Ник|Нік|Nickname'],motto:[0,'Девиз|Девіз|Motto'],thanks:[0,'Спасибо|Дякую|Thanks'],
- award:[4,'Наградить|Нагородити|Award'],marry:[0,'Брак|Шлюб|Marry'],divorce:[0,'Развод|Розлучення|Divorce'],
+ award:[4,'Наградить|Нагородити|Award'],awards:[0,'Мои награды|Мої нагороди|My awards'],marry:[0,'Брак|Шлюб|Marry'],divorce:[0,'Развод|Розлучення|Divorce'],
  writeNote:[4,'Создать заметку|Створити нотатку|Create note'],readNote:[0,'Заметка|Нотатка|Read note'],
  listNotes:[0,'Заметки|Нотатки|List notes'],draw:[5,'Розыгрыш|Розіграш|Giveaway'],enter:[0,'Участие|Участь|Enter giveaway']
 }

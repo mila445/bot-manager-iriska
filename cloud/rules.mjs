@@ -48,6 +48,8 @@ export function parse(text='',bot=''){
  if(/^(правила|правила чата|правила чату|rules)$/.test(name))return {cmd:'showRules',direct}
  const special=!lines.length&&rankCommand(norm(body))||direct&&!lines.length&&(cleanCommand(name)||inactiveCommand(name))
  if(special)return {...special,direct}
+ if(/^(рп|rp) (стоп|stop)$/.test(name))return {cmd:'rp',opt:'stop',direct}
+ if(/^(рп|rp) (можно|можна|ok)$/.test(name))return {cmd:'rp',opt:'ok',direct}
  const alias=name.replace(/\s+(?:@\w{1,32}|[1-9]\d{0,15})$/,'')
  if(Object.hasOwn(rp,alias)){
    const note=lines.join('\n').trim().slice(0,500)

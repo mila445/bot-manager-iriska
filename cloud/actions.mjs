@@ -425,9 +425,15 @@ export async function execute(db,j){
    const label=cfg.adult?tr('☑ Отключить РП 18+','☑ Вимкнути РП 18+','☑ Disable 18+ RP'):tr('☐ Включить РП 18+','☐ Увімкнути РП 18+','☐ Enable 18+ RP')
    return settingsPrompt({...ctx,owner},label)
  }
+ if(cmd.cmd==='rp'&&cmd.opt){
+   const k='norp:'+chat+':'+actor
+   if(cmd.opt==='stop')db.set(k,1);else db.del(k)
+   return send(cmd.opt==='stop'?tr('Приняла. В РП 18+ тебя больше никто не тронет. Вернуться: «РП можно»','Прийняла. У РП 18+ тебе більше ніхто не чіпатиме. Повернутись: «РП можна»',
+     'Got it. You’re out of 18+ RP. To return: “RP ok”'):tr('С возвращением в игру!','З поверненням у гру!','Welcome back to the game!'))
+ }
  if(cmd.cmd==='rp'){
-   const list=[...new Set(Object.entries(rp).filter(([,x])=>!x[0]).map(([name,[,phrase]])=>lang==='ru'?labels[phrase]:local[phrase]?.[lang]&&name).filter(Boolean))]
-   return send('🎭 '+tr('Ответьте или укажите @ник или ID','Відповідайте або додайте @нік чи ID','Reply or add @username or ID')+'\n'+list.join(', '))
+   const list=[...new Set(Object.entries(rp).filter(([,x])=>!x[0]||cfg.adult).map(([name,[,phrase]])=>lang==='ru'?labels[phrase]:local[phrase]?.[lang]&&name).filter(Boolean))]
+   return send('🎭 '+tr('Ответьте или укажите @ник или ID','Відповідайте або додайте @нік чи ID','Reply or add @username or ID')+'\n'+list.join(', ')+(cfg.adult?tr('\n\n🔞 Режим 18+ включён. Не хочешь участвовать: «РП стоп»','\n\n🔞 Режим 18+ увімкнено. Не хочеш брати участь: «РП стоп»','\n\n🔞 18+ mode is on. To opt out: “RP stop”'):''))
  }
  if(cmd.cmd==='play'&&chat<0){
    if(cmd.adult&&!cfg.adult)return

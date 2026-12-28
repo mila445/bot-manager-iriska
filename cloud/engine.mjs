@@ -1,3 +1,4 @@
+import {lifeOn} from './life.mjs'
 import {rank} from './ranks.mjs'
 import {initPeople,joined} from './activity.mjs'
 import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
@@ -225,7 +226,7 @@ export class Engine {
    const active=chat<0&&working(cfg)&&plan
    const linked=m.reply_to_message
    const action={id,m,cmd}
-   if(cmd?.life&&(!active||!cfg.flags?.[cmd.life]||cmd.cmd==='thanks'&&!linked)){
+   if(cmd?.life&&(!active||!lifeOn(cfg,cmd.life)||cmd.cmd==='thanks'&&!linked)){
      cmd=null;action.cmd=null
    }
    const access=cmd?.cmd==='assign'&&cmd.down?'demote':cmd?.cmd==='locale'?'language':cmd?.cmd
