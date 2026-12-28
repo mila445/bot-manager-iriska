@@ -47,8 +47,8 @@ live('Розыгрыш · права, один билет и результат 
 })
 live('Отдельные переключатели и ограничение права после сна',async f=>{
  f.chat=1;f.e.set('lang:1','ru');await f.send('/start')
- await f.press(/Мои чаты/);await f.press(/1001/);await f.press(/Жизнь чата/)
- await f.press(/Ник и девиз/);f.reset()
+ await f.press(/Мои чаты/);await f.press(/1001/);await f.press(/Ники/)
+ await f.press(/Выключить/);f.reset()
  assert.deepEqual(f.e.cfg(-1001).flags,{bio:false})
  f.chat=-1001;f.config({flags:{bio:true},access:{nick:3}})
  await f.send('+ник Сова',7);assert.equal(f.e.get('bio:-1001:7'),null)

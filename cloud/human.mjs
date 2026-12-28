@@ -105,7 +105,7 @@ export async function help(ctx){
    return ack(helpSection(tr,level,section).slice(0,195))
  }
  const rows=level>=2?helpButtons(tr,level,(text,to)=>({text,callback_data:'h:'+actor+':'+to.split('.')[1]})):[]
- if(chat<0)rows.push([link(ctx)])
+ if(chat<0)rows.push([link(ctx,chat)])
  return send(guide(tr,level),markup(rows))
 }
 export function protection(ctx){

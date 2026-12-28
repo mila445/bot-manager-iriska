@@ -11,7 +11,7 @@ live('Меню, навигация, защита кнопок и перевод�
    await f.press(new RegExp(item.name[0].slice(3)))
    await findPage(f,'📖 Подробнее');await f.press(/Подробнее/)
    await f.press(/Назад/)
-   await f.press(/Назад/)
+   await f.press(/Все разделы/)
  }
  for(const a of f.calls)for(const b of a.reply_markup?.inline_keyboard?.flat()||[])assert.ok(!b.callback_data||Buffer.byteLength(b.callback_data)<=64)
  await findPage(f,'🔗 Ссылки');await f.press(/Ссылки/)

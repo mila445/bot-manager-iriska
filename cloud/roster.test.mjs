@@ -39,12 +39,16 @@ live('не хватает прав: коротко отвечает и ниче�
  setup(f);const x=await say(f,'Повысить 5',4,9);assert.ok(x&&x.length<200);assert.equal(n(f,9),0)
  await say(f,'Снять',4,3);assert.equal(n(f,3),5)
 })
-live('в личке нет раздела рангов',async f=>{
+live('в личке есть справка, но нет списка команды и раздачи рангов',async f=>{
  setup(f);f.chat=1;await f.send('/start');await settle(f)
  const seen=()=>f.calls.flatMap(x=>x.reply_markup?.inline_keyboard?.flat()||[]).map(b=>b.text)
  await f.press(/Русский/);await settle(f)
  if(seen().some(x=>/Мои чаты/.test(x))){await f.press(/Мои чаты/);await settle(f)}
  if(seen().some(x=>/^Чат|Чат$/.test(x))){await f.press(/^Чат|Чат$/);await settle(f)}
  assert.ok(seen().some(x=>/Жалобы/.test(x)),'тест не дошёл до разделов группы: '+seen().join('|'))
- assert.ok(!seen().some(x=>/Ранг/i.test(x)))
+ assert.ok(seen().some(x=>/Ранги/.test(x)))
+ await f.press(/Ранги/)
+ const page=f.calls.findLast(x=>x.reply_markup?.inline_keyboard)
+ assert.doesNotMatch(page.text,/Оля|Макс|Шут/)
+ assert.doesNotMatch(JSON.stringify(page.reply_markup),/Раздать ранги/)
 })

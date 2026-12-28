@@ -1,11 +1,10 @@
-import {lifePanel} from './life.mjs'
+import {sections,groupsGuide,describe} from './guide.mjs'
 import {accessPanel} from './access.mjs'
 import {design,icon} from './style.mjs'
 import {settings} from './warnings.mjs'
 import {working,logRoom} from './journal.mjs'
-import {features,details,enabled,delays} from './features.mjs'
+import {details,enabled,delays} from './features.mjs'
 import {creator,rank,rights} from './ranks.mjs'
-import {guide,helpButtons,helpSection} from './human.mjs'
 import {say} from './voice.mjs'
 export const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export const languages=['🇺🇦 Українська','🇷🇺 Русский','🇬🇧 English']
@@ -24,7 +23,7 @@ export async function menu(ctx){
  let lang=db.get('lang:'+actor),tr=(ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
  let sheet=0
  let path=lang?'main':'locale',c=0,page=0
- if(cmd.arg==='help'&&lang)path='help'
+
  const deep=cmd.arg?.match(/^chat_(\d+)$/)
  if(deep&&rank(db,-Number(deep[1]),actor)>=5)db.set('open:'+actor,-Number(deep[1]))
  const expired=()=>ack(tr('Открой меню заново','Відкрий меню знову','Please reopen the menu'))
@@ -44,13 +43,19 @@ export async function menu(ctx){
  if(path==='main'&&db.get('open:'+actor)){
    c=db.get('open:'+actor);db.del('open:'+actor);path='settings'
  }
+ const list=groups(db,actor)
+ if(path==='settings'){path='main';db.set('selected:'+actor,c)}
+ if(path==='main'){
+   const selected=db.get('selected:'+actor)
+   c=list.find(([id])=>id===selected)?.[0]||list[0]?.[0]||0
+ }
  if(db.get('input:'+actor))db.del('input:'+actor)
  const cfg=db.cfg(c),level=rank(db,c,actor,cfg),isCreator=creator(db,actor)
  if(c&&level<5)return expired()
  const ops=[],code=j.menuCode??=crypto.randomUUID().slice(0,10)
  const b=(text,to,group=c,n=page,style)=>({text,style,callback_data:'m:'+code+':'+(ops.push([to,group,n])-1)})
- let title='',body='',rows=[],back=c?'settings':'main'
- const main=()=>b(tr('‹ Назад','‹ Назад','‹ Back'),back,back==='main'||back==='groups'?0:c)
+ let title='',body='',rows=[],back='main'
+ const main=()=>b(back==='main'||back==='settings'?tr('‹ Все разделы','‹ Усі розділи','‹ All sections'):tr('‹ Назад','‹ Назад','‹ Back'),back,c)
  const close=b(tr('✕ Закрыть','✕ Закрити','✕ Close'),'close',0)
  if(isCreator&&db.get('pictureInput')&&!path.startsWith('pictures'))db.del('pictureInput')
  if(isCreator&&cmd.cmd==='iconInput')path='design.input'
@@ -63,12 +68,22 @@ export async function menu(ctx){
    rows=languages.map((x,i)=>[b(x,'lang.'+['uk','ru','en'][i])])
  }else if(path==='main'){
    title=say(db,j,'hello',tr)
-   body=tr('🍬 Я Ириска. Помогаю следить за порядком и встречать новичков.\nЗагляни в «Команды» или выбери группу в «Мои чаты».',
-     '🍬 Я Іриска. Допомагаю стежити за порядком і вітати новачків.\nЗазирни в «Команди» або обери групу в «Мої чати».',
-     '🍬 I’m Iriska. I help moderate groups and welcome newcomers.\nExplore Commands or choose a group in My chats.')
-   if(isCreator)rows.push([{text:tr('➕ В группу','➕ До групи','➕ Add to group'),url:'https://t.me/'+env.BOT_USERNAME+'?startgroup=true',style:'primary'}])
-   rows.push([b(tr('💬 Мои чаты','💬 Мої чати','💬 My chats'),'groups',0,0),b(tr('✍ Сделать пост','✍ Створити допис','✍ Create post'),'post')],
-    [b(tr('📖 Команды','📖 Команди','📖 Commands'),'help'),b(tr('🌐 Язык','🌐 Мова','🌐 Language'),'locale')])
+   body=tr('🍬 Я Ириска. Выбери раздел, чтобы увидеть примеры и настройки.','🍬 Я Іриска. Обери розділ для прикладів і налаштувань.',
+     '🍬 I’m Iriska. Choose a section for examples and settings.')
+   if(c)body+='\n💬 '+escape(cfg.title||c)
+   else body+='\n'+tr('Справка доступна всем.','Довідка доступна всім.','Anyone can browse this guide.')
+   if(list.length)rows.push([b(list.length>1?'💬 '+tr('Чат','Чат','Chat')+' · '+String(cfg.title||c).slice(0,9):
+     tr('💬 Мои чаты','💬 Мої чати','💬 My chats'),'groups',0,0)])
+   groupsGuide.forEach(([name,keys],i)=>{
+     rows.push([b(tr(...name.split('|')),'category.'+i)])
+     rows.push(...grid(keys.split(' ').map(k=>{
+       const label=tr(...sections.find(s=>s.key===k).name)
+       const sign={reports:'report',warns:'warn'}[k]
+       return sign?icon(db,sign,b(label.slice(label.indexOf(' ')+1),k)):b(label,k)
+     })))
+   })
+   rows.push([b(tr('✍ Сделать пост','✍ Створити допис','✍ Create post'),'post')])
+   if(isCreator)rows.push([{text:tr('➕ В группу','➕ До групи','➕ Add to group'),url:'https://t.me/'+env.BOT_USERNAME+'?startgroup=true'}])
    if(isCreator)rows.push([b(tr('🖼 Картинки профиля','🖼 Фото профілю','🖼 Profile pictures'),'pictures')])
    if(isCreator)rows.push([b(tr('🎨 Оформление','🎨 Оформлення','🎨 Appearance'),'design')])
  }else if(isCreator&&path.startsWith('design')){
@@ -84,11 +99,9 @@ export async function menu(ctx){
      b((pics.own?'✓ ':'')+tr('Мои картинки','Мої фото','My pictures'),'pictures.mode.own')])
    pics.ids.forEach((_,i)=>rows.push([b('🖼 '+(i+1),'pictures.view.'+i),
      b(tr('Удалить','Видалити','Delete')+' '+(i+1),'pictures.delete.'+i)]))
- }else if(path==='help'||path.startsWith('help.')){
-   const myLevel=isCreator?6:Math.max(0,...groups(db,actor,2).map(([id,x])=>rank(db,id,actor,x)))
-   title=tr('📖 Команды','📖 Команди','📖 Commands')
-   if(path==='help'){body=guide(tr,myLevel);rows=helpButtons(tr,myLevel,b)}
-   else{back='help';body=helpSection(tr,myLevel,path.split('.')[1])}
+ }else if(path.startsWith('category.')){
+   const [name,,text]=groupsGuide[+path.split('.')[1]]
+   title=tr(...name.split('|'));body=tr(...text.split('|'))
  }
  else if(path==='groups'){
    title=tr('Мои чаты','Мої чати','My chats')
@@ -99,22 +112,13 @@ export async function menu(ctx){
    if(page)nav.push(b('‹','groups',0,page-1))
    if(list.length>page*8+8)nav.push(b('›','groups',0,page+1))
    if(nav.length)rows.push(nav)
- }else if(path.startsWith('life')&&level===6){
-   ;({title,body,rows,back}=lifePanel(db,c,cfg,path,b,tr))
- }else if(path.startsWith('access')&&level===6){
+ }else if(path.startsWith('access')&&level===6&&c){
    ;({title,body,rows,back}=accessPanel(db,c,cfg,path,b,tr))
- }else if(path==='settings'){
-   back='groups';title=escape(cfg.title?cfg.title+' · '+c:c)
-   rows=grid(features.filter(f=>f.key!=='ranks').sort((a,b)=>Number(b.key==='reports')-Number(a.key==='reports')).map(f=>{
-     const k={reports:'report',warns:'warn'}[f.key],label=tr(...f.name)
-     return k?icon(db,k,b(label.slice(label.indexOf(' ')+1),f.key)):b(label,f.key)
-   }))
-   if(level===6)rows.unshift([b(tr('🌿 Жизнь чата','🌿 Життя чату','🌿 Community'),'life')])
-   if(level===6)rows.unshift([b(tr('🔑 Права команд','🔑 Права команд','🔑 Command access'),'access')])
+   if(path==='access')body=describe(sections.find(f=>f.key==='access'),tr,cfg)
  }else{
-   const [key,act,arg,val]=path.split('.'),f=features.find(x=>x.key===key)
-   if(!f||key==='ranks')return expired()
-   const write=level>=f.rank||level===6&&isCreator
+   const [key,act,arg,val]=path.split('.'),f=sections.find(x=>x.key===key)
+   if(!f)return expired()
+   const write=!!c&&(level>=f.rank||level===6&&isCreator)
    if(act&&!['more','powers'].includes(act)&&!write)return expired()
    title=tr(...f.name)
    const policy=cfg.policy??={},defaults={spam:[3,15,'review'],flood:[4,1,'review'],raid:[8,20,'review']}
@@ -131,14 +135,16 @@ export async function menu(ctx){
      if(key==='ai')cfg.ai=on?'review':null
      db.save(c,cfg)
    }
-   const on=defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!logRoom(cfg):key==='words'?!!policy.rules?.length:key==='ranks'?!!cfg.migrated:enabled(cfg,key)
-   body=(on?'✅ ':'❌ ')+tr(...f.info)
+   const fixed=['ranks','penalties','staff','warns','language','access']
+   const on=fixed.includes(key)?true:key==='adult'?!!cfg.adult:defaults[key]?!!policy[key]:key==='ai'?!!cfg.ai:key==='rules'?!!cfg.rulesText:key==='log'?!!logRoom(cfg):key==='words'?!!policy.rules?.length:key==='ranks'?!!cfg.migrated:enabled(cfg,key)
+   title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
+   body=describe(f,tr,cfg)
    if(act==='more'||act==='powers'){
      back=key
      body='<blockquote expandable>'+escape(act==='powers'?rights(tr):details(f,tr))+'</blockquote>'
    }else{
-     if(write&&!['language','rules','ranks','log','words','warns'].includes(key))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить',
-       'Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'success':'primary')])
+     if(write&&!fixed.includes(key)&&!['rules','log','words','adult'].includes(key))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить',
+       'Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'danger':'success')])
      if(write&&['rules','words','welcome'].includes(key)){
        if(act==='input'){
          db.set('input:'+actor,{key,c,end:time+600})
@@ -156,7 +162,7 @@ export async function menu(ctx){
        db.set('wizard:'+actor,{c,step:2})
        return (await import('./welcome.mjs')).wizard({...ctx,m:{...m,query:null}})
      }
-     if(write&&key==='rp'&&(await ctx.member(c,actor)).status==='creator'){
+     if(write&&['rp','adult'].includes(key)&&(await ctx.member(c,actor)).status==='creator'){
        if(act==='adult'&&['on','off'].includes(arg)){cfg.adult=arg==='on';delete cfg.adultRequest;db.save(c,cfg)}
        if(act==='adult'&&arg==='ask'){
          body='🔞 '+tr('Шутки станут грубыми и пошлыми, их увидит весь чат. Включай, только если всем есть 18 лет.\nКто не хочет участвовать, пишет «РП стоп».',
@@ -194,6 +200,7 @@ export async function menu(ctx){
        if(act==='minutes'){cfg.reportMinutes=+arg;db.save(c,cfg)}
        rows.push([5,15,30,60].map(n=>b((n===(cfg.reportMinutes||15)?'✓ ':'')+span(n*60,tr),'reports.minutes.'+n)))
      }
+     if(key==='language')rows.push([b(tr('Язык меню','Мова меню','Menu language'),'locale',0)])
      if(write&&key==='language'){
        if(act==='set'){cfg.lang=arg;db.save(c,cfg)}
        rows.push(...languages.map((x,i)=>[b(x,'language.set.'+['uk','ru','en'][i])]))
@@ -207,7 +214,7 @@ export async function menu(ctx){
          rows.push(...grid([15,60,120,300,900,3600,0].map(n=>b(span(n,tr),'timers.set.'+arg+'.'+n))))
        }else rows.push(...Object.keys(delays).map((k,i)=>[b(names[i]+' · '+(cfg.timers?.[k]===0?'∞':span(cfg.timers?.[k]??delays[k],tr)),'timers.pick.'+k)]))
      }
-     rows.push([b(tr('📖 Подробнее','📖 Докладніше','📖 Learn more'),key+'.more')])
+     if(f.example)rows.push([b(tr('📖 Подробнее','📖 Докладніше','📖 Learn more'),key+'.more')])
    }
  }
  if(path!=='main'&&(lang||path!=='locale')){
