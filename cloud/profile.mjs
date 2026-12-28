@@ -1,3 +1,4 @@
+import {lifeProfile} from './life.mjs'
 import {icon} from './style.mjs'
 import {activity,cool,span,past} from './activity.mjs'
 import {warnings} from './warnings.mjs'
@@ -26,6 +27,7 @@ function caption(ctx,u){
  const {bar,mood}=activity(heat,x.ref||20,db)
  const label=u.first_name||cfg.ranks?.[u.id]?.name||name||tr('Участник','Учасник','Member')
  const lines=['👤 <b>'+escape(label===String(u.id)?tr('Участник','Учасник','Member'):label)+'</b>',(level?icon(db,'r'+level):'🎖')+' '+title]
+ lines.push(...lifeProfile(db,c,u.id,tr))
  if(c>0)lines.push('ID '+u.id)
  if(since){
    const duration=span(Math.abs(since)*1000,Date.now(),lang)
@@ -68,7 +70,7 @@ export async function profile(ctx){
  const pics=db.get('pictures',{ids:[]})
  const photo=(!pics.own&&await avatar(db,call,u.id))||pics.ids[u.id%pics.ids.length]
  const text=caption(ctx,u)
- if(photo&&!j.photoFailed){
+ if(photo&&!j.photoFailed&&text.length<=1024){
    try{
      return await call('sendPhoto',{chat_id:chat,photo,caption:text,parse_mode:'HTML',message_thread_id:m.message_thread_id})
    }catch(e){

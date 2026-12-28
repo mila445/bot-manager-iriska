@@ -1,3 +1,4 @@
+import {life} from './life.mjs'
 import {inactive,eligible} from './inactive.mjs'
 import {threshold} from './access.mjs'
 import {ordinary,icon} from './style.mjs'
@@ -109,6 +110,8 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.lifeReply)return send(j.lifeReply,{parse_mode:'HTML'})
+ if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
  if(j.ask)return respond(ctx)
  if(priv&&cmd.cmd==='iconInput')return menu(ctx)
@@ -335,6 +338,7 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(item.life)return life(ctx,item,op,k)
    if(item.inactive)return inactive(ctx,item,op,k)
    if(item.promotion){
      if(level<threshold(cfg,'assign'))return ack('⛔')

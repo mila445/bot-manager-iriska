@@ -1,3 +1,4 @@
+import {lifeCommand} from './life.mjs'
 import {inactiveCommand} from './inactive.mjs'
 import {cleanCommand} from './clean.mjs'
 import {rankCommand} from './ranks.mjs'
@@ -53,6 +54,8 @@ export function parse(text='',bot=''){
    return {cmd:'play',adult:rp[alias][0],phrase:rp[alias][1],target:name.slice(alias.length).trim(),
      note:/@|:\/\/|(?:https?|tg|mailto):|[\p{L}\d-]\s*[.。]\s*[\p{L}\d-]/iu.test(norm(note).replace(/\p{Cf}/gu,''))?'':note}
  }
+ const social=lifeCommand(body,lines)
+ if(social)return {...social,direct}
  for(let n=3;n;n--){
    const head=name.split(' ').slice(0,n).join(' ')
    if(!dict.has(head))continue

@@ -10,7 +10,11 @@ const commands={
  me:[0,'Профиль|Профіль|Profile'],top:[0,'Топ|Топ|Top'],play:[0,'РП|РП|Roleplay'],rp:[0,'Список РП|Список РП|RP list'],
  help:[0,'Помощь|Допомога|Help'],showRules:[0,'Правила|Правила|Rules'],language:[0,'Язык|Мова|Language'],
  settings:[2,'Настройки|Налаштування|Settings'],rules:[6,'Изменить правила|Змінити правила|Edit rules'],
- guard:[6,'Защита|Захист|Protection'],ai:[6,'ИИ|ШІ|AI'],ask:[0,'Вопросы|Запитання|Questions']
+ guard:[6,'Защита|Захист|Protection'],ai:[6,'ИИ|ШІ|AI'],ask:[0,'Вопросы|Запитання|Questions'],
+ nick:[0,'Ник|Нік|Nickname'],motto:[0,'Девиз|Девіз|Motto'],thanks:[0,'Спасибо|Дякую|Thanks'],
+ award:[4,'Наградить|Нагородити|Award'],marry:[0,'Брак|Шлюб|Marry'],divorce:[0,'Развод|Розлучення|Divorce'],
+ writeNote:[4,'Создать заметку|Створити нотатку|Create note'],readNote:[0,'Заметка|Нотатка|Read note'],
+ listNotes:[0,'Заметки|Нотатки|List notes'],draw:[5,'Розыгрыш|Розіграш|Giveaway'],enter:[0,'Участие|Участь|Enter giveaway']
 }
 export const threshold=(cfg,k)=>cfg.access?.[k]??commands[k]?.[0]??6
 export function accessPanel(db,c,cfg,path,b,tr){

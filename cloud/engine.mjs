@@ -100,6 +100,7 @@ export class Engine {
      this.exec("DELETE FROM state WHERE (k LIKE 'report:%' AND json_extract(v,'$.end')<?) OR (k LIKE 'reports:%' AND json_extract(v,'$[#-1]')<?)",now(),now()-3600)
      this.exec("DELETE FROM state WHERE k LIKE 'fight:%' AND json_extract(v,'$.end')<?",now())
      this.exec("DELETE FROM state WHERE (k LIKE 'draft:%' OR k LIKE 'published:%' OR k LIKE 'input:%') AND json_extract(v,'$.end')<?",now())
+     this.exec("DELETE FROM state WHERE k LIKE 'thanks:%' AND CAST(v AS INTEGER)<?",now())
      this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
      this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now())
    }
@@ -194,7 +195,8 @@ export class Engine {
    }
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
-   const query=m.query,cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   const query=m.query
+   let cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
    if(chat===uid&&String(uid)===String(this.env.OWNER_ID)&&!m.edited&&!query&&!m.forward_origin&&
       !['menu','start'].includes(cmd?.cmd)&&this.get('iconInput')?.end>ts)return this.start({id,m,cmd:{cmd:'iconInput'}})
    if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'draft'}})
@@ -223,6 +225,9 @@ export class Engine {
    const active=chat<0&&working(cfg)&&plan
    const linked=m.reply_to_message
    const action={id,m,cmd}
+   if(cmd?.life&&(!active||!cfg.flags?.[cmd.life]||cmd.cmd==='thanks'&&!linked)){
+     cmd=null;action.cmd=null
+   }
    const access=cmd?.cmd==='assign'&&cmd.down?'demote':cmd?.cmd==='locale'?'language':cmd?.cmd
    if(chat<0&&cfg.access?.[access]!=null&&rank(this,chat,uid,cfg)<cfg.access[access])return
    if(active&&uid&&!m.sender_chat&&(cmd||addressed(t))){

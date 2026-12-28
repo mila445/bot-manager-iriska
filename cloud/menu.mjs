@@ -1,3 +1,4 @@
+import {lifePanel} from './life.mjs'
 import {accessPanel} from './access.mjs'
 import {design,icon} from './style.mjs'
 import {settings} from './warnings.mjs'
@@ -98,6 +99,8 @@ export async function menu(ctx){
    if(page)nav.push(b('‹','groups',0,page-1))
    if(list.length>page*8+8)nav.push(b('›','groups',0,page+1))
    if(nav.length)rows.push(nav)
+ }else if(path.startsWith('life')&&level===6){
+   ;({title,body,rows,back}=lifePanel(db,c,cfg,path,b,tr))
  }else if(path.startsWith('access')&&level===6){
    ;({title,body,rows,back}=accessPanel(db,c,cfg,path,b,tr))
  }else if(path==='settings'){
@@ -106,6 +109,7 @@ export async function menu(ctx){
      const k={reports:'report',warns:'warn'}[f.key],label=tr(...f.name)
      return k?icon(db,k,b(label.slice(label.indexOf(' ')+1),f.key)):b(label,f.key)
    }))
+   if(level===6)rows.unshift([b(tr('🌿 Жизнь чата','🌿 Життя чату','🌿 Community'),'life')])
    if(level===6)rows.unshift([b(tr('🔑 Права команд','🔑 Права команд','🔑 Command access'),'access')])
  }else{
    const [key,act,arg,val]=path.split('.'),f=features.find(x=>x.key===key)
