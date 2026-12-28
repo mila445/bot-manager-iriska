@@ -106,7 +106,9 @@ class TestBot(unittest.TestCase):
         for text in ["Язык английский","Помощь","Мут 24","/mute 24"]:
             self.bot.handle(dict(self.msg,text=text))
         self.assertIn("/staff",self.calls[0][1]["text"])
-        self.assertIn("24 min",self.calls[3][1]["text"])
+        self.assertIn("/staff",self.calls[1][1]["text"])
+        self.assertIn("24 min",self.calls[4][1]["text"])
+        self.assertEqual(self.methods().count("restrictChatMember"), 1)
         self.bot.handle(dict(self.msg,text="/lang ru"))
         self.assertNotIn("/",self.calls[-1][1]["text"])
         self.assertIn("Кто админ",self.calls[-1][1]["text"])

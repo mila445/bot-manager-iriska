@@ -4,6 +4,11 @@ import logging
 import secrets
 import unicodedata
 import roleplay
+import languages
+import guard
+import plans
+import stickers
+from languages import pick
 import queue
 import threading
 import urllib.error
@@ -80,6 +85,9 @@ def addressed(raw, username=None):
 
 def command(raw):
     raw = addressed(raw.strip())
+    more = languages.extra(raw)
+    if more:
+        return more
     if raw.lower().split(maxsplit=1)[:1] == ["/start"]:
         return "start", "ru"
     raw = re.sub(r"^/(?=(?:бан|мут|варн|предупреждение|помощь|настройки|админы|кик|разбан|размут)\b)", "", raw, flags=re.I)
@@ -162,7 +170,7 @@ outgoing = SendGate()
 
 
 def request(method, **params):
-    if method in ("sendMessage", "forwardMessage"):
+    if method in ("sendMessage", "forwardMessage", "sendSticker"):
         outgoing.wait()
     if method == "restrictChatMember" and not params.get("permissions", {}).get("can_send_messages") and params["until_date"] < time.time() + 40:
         # A short remaining duration may be interpreted as permanent after a retry.
@@ -193,10 +201,10 @@ class AmbiguousYear(ValueError):
 
 UNITS = {
     60: "м мин минута минуту минуты минут хв хвилина хвилину хвилини хвилин m min",
-    3600: "ч час часа часов г година годину години годин h",
-    86400: "д день дня дней сут сутки суток дні днів доба добу доби діб d",
-    604800: "н нед неделя неделю недели недель тиж тижд тиждень тижні тижня тижнів w wk",
-    2592000: "мес месяц месяца месяцев міс місяць місяця місяці місяців mo mon",
+    3600: "ч час часа часов г година годину години годин h hour hours",
+    86400: "д день дня дней сут сутки суток дні днів доба добу доби діб d day days",
+    604800: "н нед неделя неделю недели недель тиж тижд тиждень тижні тижня тижнів w wk week weeks",
+    2592000: "мес месяц месяца месяцев міс місяць місяця місяці місяців mo mon month months",
 }
 SECONDS = {word: value for value, words in UNITS.items() for word in words.split()}
 
@@ -267,7 +275,8 @@ def admit(db, msg, action):
                 "SELECT 1 FROM roleplay WHERE chat=? AND adult=1", (chat,)).fetchone():
             return False
         kind = "rp"
-    elif msg.get("text", "").strip().lower() in ("помощь", "настройки", "админы"):
+    elif msg.get("text", "").strip().lower() in ("помощь", "настройки", "админы",
+            "допомога","налаштування","адміни","help","settings","admins"):
         kind = "help"
     else:
         return True
@@ -286,6 +295,8 @@ def admit(db, msg, action):
 class Bot:
     def __init__(self, db, api=telegram):
         self.db, self.transport = db, api
+        db.executescript(guard.SCHEMA + stickers.SCHEMA + plans.SCHEMA)
+        self.lang = "ru"
         self.topic = (None, None)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS throttle(chat INTEGER, kind TEXT, actor INTEGER, stamp REAL);
@@ -306,7 +317,7 @@ class Bot:
 
     def api(self, method, **params):
         chat, thread = self.topic
-        if method == "sendMessage" and thread and params.get("chat_id") == chat:
+        if method in ("sendMessage","sendSticker") and thread and params.get("chat_id") == chat:
             params.setdefault("message_thread_id", thread)
         return self.transport(method, **params)
 
@@ -339,6 +350,8 @@ class Bot:
                                (dest, dest, chat)).fetchone()
 
     def handle(self, msg, *, admitted=False, confirmed=False):
+        if "successful_payment" in msg or "refunded_payment" in msg:
+            return plans.receipt(self,msg)
         if stale(msg) and not msg.get("migrate_to_chat_id"):
             return
         chat = msg["chat"]["id"]
@@ -348,7 +361,33 @@ class Bot:
             with self.db:
                 for column in ("chat", "dest"):
                     self.db.execute(f"UPDATE links SET {column}=? WHERE {column}=?", (new, chat))
-                self.db.execute("UPDATE warnings SET chat=? WHERE chat=?", (new, chat))
+                for table in ("warnings","policies","activity","access","invoices"):
+                    self.db.execute(f"UPDATE {table} SET chat=? WHERE chat=?", (new, chat))
+            return
+        if chat<0 and plans.enabled():
+            if self.db.execute("SELECT 1 FROM links LEFT JOIN access USING(chat) WHERE chat=? AND trial_end IS NULL",(chat,)).fetchone():
+                plans.start(self.db,chat)
+            if not plans.allowed(self.db,chat):
+                parsed = command(msg.get("text",""))
+                if not (parsed and parsed[0].split(":")[0].split()[0] in (
+                        "log","plan","help","lang","languages","settings","leave","terms","paysupport")
+                        or msg.get("operation","").startswith(("review:","locale:"))):
+                    return
+                msg = dict(msg,_no_guard=True)
+        if (not msg.get("_no_guard") and not confirmed and not msg.get("query_id")
+                and msg["chat"]["type"]=="supergroup" and msg.get("message_id")
+                and msg.get("from") and not msg["from"].get("is_bot") and not msg.get("sender_chat")):
+            try:
+                if guard.inspect(self,msg):
+                    return
+            except Failure:
+                with self.db:
+                    changed = self.db.execute("""UPDATE reviews SET state='check'
+                        WHERE chat=? AND mid=? AND state='sending'""",(chat,msg["message_id"])).rowcount
+                if changed:
+                    LOG.warning("Проверьте незавершённое дело защиты")
+                return
+        if msg.get("_filter_only"):
             return
         if not admitted and "query_id" not in msg:
             with self.db:
@@ -360,9 +399,13 @@ class Bot:
         token = secrets.token_hex(12)
         chat = msg["chat"]["id"]
         buttons = [{"text": title, "callback_data": f"ban:{op}:{token}"}
-                   for title, op in (("Забанить", "yes"), ("Отмена", "no"))]
+                   for title, op in ((pick(self.lang,"Забанить","Заблокувати","Ban"), "yes"),
+                                     (pick(self.lang,"Отмена","Скасувати","Cancel"), "no"))]
         prompt = self.api("sendMessage", chat_id=chat,
-                          text=f"Забанить навсегда {person(target)}?\n{reason}\nНа решение — 60 секунд.",
+                          text=pick(self.lang,
+                              f"Забанить навсегда {person(target)}?\n{reason}\nНа решение — 60 секунд.",
+                              f"Заблокувати назавжди {person(target)}?\n{reason}\nЧас на рішення — 60 секунд.",
+                              f"Ban {person(target)} permanently?\n{reason}\nConfirm within 60 seconds."),
                           reply_markup={"inline_keyboard": [buttons]})["message_id"]
         with self.db:
             self.db.execute("DELETE FROM confirmations WHERE expires<=?", (time.time(),))
@@ -376,9 +419,10 @@ class Bot:
             row = self.db.execute("""DELETE FROM confirmations WHERE token=? AND chat=?
                 AND actor=? AND prompt=? AND expires>? RETURNING body""",
                 (token, chat, actor, msg["message_id"], time.time())).fetchone()
-        answer = "Проверяю права." if op == "yes" else "Отменено."
+        answer = (pick(self.lang,"Проверяю права.","Перевіряю права.","Checking permissions.") if op=="yes"
+                  else pick(self.lang,"Отменено.","Скасовано.","Canceled."))
         if not row:
-            answer = "Кнопка недоступна или время вышло."
+            answer = pick(self.lang,"Кнопка недоступна или время вышло.","Кнопка недоступна або час вийшов.","Button unavailable or expired.")
         try:
             self.api("answerCallbackQuery", callback_query_id=msg["query_id"], text=answer)
         except Failure:
@@ -398,8 +442,24 @@ class Bot:
         if not actor or actor["is_bot"] or msg.get("sender_chat") or msg.get("forward_origin"):
             return
         chat, uid = msg["chat"]["id"], actor["id"]
+        pref = self.db.execute("SELECT lang FROM languages WHERE uid=?", (uid,)).fetchone()
+        self.lang = pref[0] if pref else "ru"
         group = msg["chat"]["type"] in ("group", "supergroup")
         if "query_id" in msg:
+            if msg["operation"].startswith("policy:"):
+                return guard.menu(self,msg)
+            if msg["operation"].startswith("review:"):
+                return guard.callback(self,msg)
+            if msg["operation"].startswith("st:"):
+                return stickers.manage(self,msg,msg["operation"])
+            if msg["operation"].startswith("locale:"):
+                _, who, code = msg["operation"].split(":")
+                if who != str(uid) or code not in ("ru","uk","en"):
+                    return self.api("answerCallbackQuery",callback_query_id=msg["query_id"],text=languages.LANG_MENU[:27])
+                self.api("answerCallbackQuery",callback_query_id=msg["query_id"])
+                direct = dict(msg,text="/lang "+code)
+                del direct["query_id"]
+                return self.process(direct, False)
             if group and msg["operation"].startswith("ban:"):
                 return self.confirm_ban(msg)
             if group:
@@ -407,12 +467,28 @@ class Bot:
             return
         raw = addressed(raw)
         parsed = command(raw)
+        if parsed and not pref:
+            self.lang = parsed[1]
+        if parsed and parsed[0].split()[0] in ("plan","terms","paysupport","cancelplan","grant"):
+            return plans.command(self,msg,parsed[0])
+        if (parsed and parsed[0].split()[0]=="stickers") or ("sticker" in msg and not group):
+            return stickers.manage(self,msg,parsed[0] if parsed else "")
+        if parsed and parsed[0].split()[0]=="guard":
+            if msg["chat"]["type"]=="supergroup":
+                return guard.configure(self,msg,parsed[0])
+            return
+        if parsed and parsed[0] == "languages":
+            return self.api("sendMessage", chat_id=chat, text=languages.LANG_MENU,
+                reply_markup={"inline_keyboard":[[{"text":label,"callback_data":f"locale:{uid}:{code}"}
+                for code,label in (("ru","Русский"),("uk","Українська"),("en","English"))]]})
         if parsed and parsed[0] == "start":
             if msg["chat"]["type"] == "private":
+                if self.lang != "ru":
+                    return self.send(chat, pick(self.lang,"","🍬 Я Іриска. Додайте мене адміністратором до групи та закритого журналу того ж власника. Введіть «Налаштування».","🍬 Add me as admin in the group and a private log with the same owner. Open /settings.")+"\n"+languages.LANG_MENU)
                 return self.send(chat, "🍬 Я Ириска. Помогаю модерировать чаты и веду журнал. "
                                  "Добавьте меня администратором в основную супергруппу и закрытый журнал "
                                  "одного владельца. В журнале напишите «Ириска номер», "
-                                 "в основной группе — «Ириска журнал НОМЕР». Справка — «Ириска помощь».")
+                                 "в основной группе — «Ириска журнал НОМЕР». Справка — «Ириска помощь».\n"+languages.LANG_MENU)
             return
         if parsed and parsed[0] == "leave":
             owner = os.environ.get("IRISKA_OWNER_ID", "").strip()
@@ -423,29 +499,41 @@ class Bot:
             return
         if not parsed and group:
             action = roleplay.parse_action(raw)
+            if action and not pref:
+                self.lang = roleplay.language(raw)
             if action:
                 if action[0] and not roleplay.enabled(self, chat):
                     return
-                return roleplay.play(self, msg, (*action[:3], clean_note(action[3])))
+                result = roleplay.play(self, msg, (*action[:3], clean_note(action[3])))
+                if isinstance(result,dict):
+                    try:
+                        stickers.show(self,chat,action[1])
+                    except Failure:
+                        LOG.warning("Стикер недоступен")
+                return result
         if not parsed:
             return
         text, lang = parsed
         if text == "lang":
             with self.db:
                 self.db.execute("INSERT OR REPLACE INTO languages VALUES(?,?)", (uid,lang))
-            return self.send(chat, EN_HELP if lang == "en" else HELP)
-        pref = self.db.execute("SELECT lang FROM languages WHERE uid=?", (uid,)).fetchone()
-        if text == "help" and raw.lower() == "/help" and pref:
-            lang = pref[0]
-        if pref and pref[0] != lang:
-            return
+            self.lang = lang
+            text = "help"
+        if text.startswith("log:"):
+            op = text[4:]
+            raw = {"id":"ириска номер","unlink":"ириска отключить журнал"}.get(op,"ириска журнал "+op[4:])
+            text = "log"
+        lang = self.lang
         en = lang == "en"
-        guide = EN_HELP if en else HELP
+        guide = pick(lang, HELP+"\nЯзык · Защита · Подписка", languages.UK_HELP, EN_HELP+"\n/language · /guard · /plan")
         if text == "help":
             return self.send(chat, guide)
         if text == "settings":
             info = ("Owner · /id in log, /link -100… in group, /unlink to disconnect.\n/lang ru · /lang en" if en else
                              "Владелец · Ириска номер в журнале, Ириска журнал -100… в группе, Ириска отключить журнал для отключения.\nЯзык русский · Язык английский")
+            if lang == "uk":
+                info = "Власник · Іриска номер у журналі, Іриска підключити журнал -100… у групі, Іриска відключити журнал."
+            info += "\n🌐 Язык · Мова · Language   |   🛡 Защита · Захист · Guard"
             if group and self.member(chat, uid)["status"] == "creator":
                 return roleplay.panel(self, chat, info, en)
             return self.send(chat, info)
@@ -457,11 +545,15 @@ class Bot:
             return self.send(chat, "👤 " + person(actor))
         if text == "staff":
             lines = ["👑 Chat staff" if en else "👑 Администрация чата"]
+            if lang == "uk":
+                lines = ["👑 Адміністрація чату"]
             members = self.api("getChatAdministrators", chat_id=chat)
             for item in sorted(members, key=lambda m: m["status"] != "creator"):
                 if item.get("is_anonymous"):
                     continue
                 role = ("Owner" if en else "Владелец") if item["status"] == "creator" else ("Admin" if en else "Администратор")
+                if lang == "uk":
+                    role = "Власник" if item["status"]=="creator" else "Адміністратор"
                 name = item["user"].get("username")
                 title = " ".join(item.get("custom_title","").split())
                 line = role + " · " + ("@" + name if name else " ".join(item["user"]["first_name"].split()))
@@ -472,27 +564,32 @@ class Bot:
                     lines = lines[:1]
                 lines.append(line)
             return self.send(chat, "\n".join(lines))
-        if en and text == "log":
+        if text == "log" and raw.startswith("/"):
             raw = {"/id":"ириска номер","/unlink":"ириска отключить журнал"}.get(raw.lower(), re.sub("^/link ", "ириска журнал ",raw,flags=re.I))
         admin = self.member(chat, uid)
         owner = admin["status"] == "creator"
         if not owner and not (admin["status"] == "administrator" and admin.get("can_restrict_members")):
             return
         if owner and raw.lower() == "ириска номер":
-            return self.send(chat, f"Group ID: {chat}" if en else f"Номер группы: {chat}")
+            return self.send(chat, pick(self.lang, f"Номер группы: {chat}",
+                        f"Номер групи: {chat}", f"Group ID: {chat}"))
         if owner and raw.lower() == "ириска отключить журнал":
             self.db.execute("DELETE FROM links WHERE chat=?", (chat,))
             self.db.commit()
-            return self.send(chat, "Log disconnected." if en else "Журнал отключён.")
+            return self.send(chat, pick(self.lang, "Журнал отключён.",
+                        "Журнал відключено.", "Log disconnected."))
         bind = re.fullmatch(r"ириска\s+журнал\s+(-\d{1,18})", raw, re.I)
         if owner and bind:
             dest = int(bind[1])
             if msg["chat"]["type"] != "supergroup" or not self.valid(chat, dest, uid):
-                return self.send(chat, "Use a supergroup and a private log group with the same owner." if en else "Нужны основная супергруппа и отдельный закрытый журнал с тем же владельцем.")
+                return self.send(chat, pick(self.lang, "Нужны основная супергруппа и отдельный закрытый журнал с тем же владельцем.",
+                        "Потрібна супергрупа й окремий закритий журнал того самого власника.", "Use a supergroup and a private log group with the same owner."))
             # Reserve atomically after notifying the destination, never replace a rival link.
             if self.conflict(chat, dest):
-                return self.send(chat, "Group already linked. Check your settings." if en else "Группа уже используется. Проверьте привязку.")
-            self.send(dest, f"🍬 Log connection request for group {chat}." if en else f"🍬 Запрос подключения журнала группы {chat}.")
+                return self.send(chat, pick(self.lang, "Группа уже используется. Проверьте привязку.",
+                        "Група вже використовується. Перевірте прив’язку.", "Group already linked. Check your settings."))
+            self.send(dest, pick(self.lang, f"🍬 Запрос подключения журнала группы {chat}.",
+                        f"🍬 Запит на підключення журналу групи {chat}.", f"🍬 Log connection request for group {chat}."))
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
                 busy = self.conflict(chat, dest)
@@ -501,8 +598,11 @@ class Bot:
                                     "DO UPDATE SET dest=excluded.dest, owner=excluded.owner",
                                     (chat, dest, uid))
             if busy:
-                return self.send(chat, "Group already linked. Check your settings." if en else "Группа уже используется. Проверьте привязку.")
-            return self.send(chat, "Log connected." if en else "Журнал подключён.")
+                return self.send(chat, pick(self.lang, "Группа уже используется. Проверьте привязку.",
+                        "Група вже використовується. Перевірте прив’язку.", "Group already linked. Check your settings."))
+            plans.start(self.db,chat)
+            return self.send(chat, pick(self.lang, "Журнал подключён.",
+                        "Журнал підключено.", "Log connected."))
         if text == "log":
             return
         member_id = None
@@ -510,7 +610,8 @@ class Bot:
         if explicit and not msg.get("reply_to_message"):
             verb, member_id, rest = explicit.groups()
             if verb.lower() == "мут" and not rest:
-                return self.send(chat, "Reply or specify ID and duration." if en else "Ответьте на сообщение или укажите ID и срок.")
+                return self.send(chat, pick(self.lang, "Ответьте на сообщение или укажите ID и срок.",
+                        "Дайте відповідь на повідомлення або вкажіть ID і тривалість.", "Reply or specify ID and duration."))
             text = verb + " " + (rest or "")
         if re.fullmatch(r"(kick|unmute|unban|warns|unwarn):[0-9]+", text):
             text, member_id = text.split(":")
@@ -520,7 +621,9 @@ class Bot:
             try:
                 action = parse(text)
             except AmbiguousYear:
-                return self.send(chat, "Уточните срок. Вы имели в виду час или год? Напишите «1 ч» или «365 дней».")
+                return self.send(chat,pick(self.lang,
+                    "Уточните срок. Вы имели в виду час или год? Напишите «1 ч» или «365 дней».",
+                    "Уточніть строк. Напишіть «1 година» або «365 днів».","Use 1h or 365d to clarify the duration."))
             except ValueError:
                 return self.send(chat, guide)
         if not action:
@@ -529,12 +632,14 @@ class Bot:
         if member_id:
             member = self.lookup(chat, int(member_id))
             if not member:
-                return self.send(chat, "Unknown user ID." if en else "Не удалось проверить ID участника.")
+                return self.send(chat, pick(self.lang, "Не удалось проверить ID участника.",
+                        "Не вдалося перевірити ID учасника.", "Unknown user ID."))
             user = member["user"]
             src = {"from":user,"chat":msg["chat"]}
         target = src.get("from")
         if not target or src.get("sender_chat") or target["is_bot"] or src["chat"]["id"] != chat:
-            return self.send(chat, "Reply to a member’s message." if en else "Ответьте на сообщение участника.")
+            return self.send(chat, pick(self.lang, "Ответьте на сообщение участника.",
+                        "Дайте відповідь на повідомлення учасника.", "Reply to a member’s message."))
         current = self.member(chat, target["id"])
         status = current["status"]
         if action[0] == "warns":
@@ -544,10 +649,12 @@ class Bot:
                    "kick": present, "мут": present, "unmute": status == "restricted",
                    "unban": status == "kicked", "unwarn": status in ("member", "restricted")}
         if not allowed.get(action[0], status == "member"):
-            return self.send(chat, "Invalid member status." if en else "Статус участника не подходит для этой команды.")
+            return self.send(chat, pick(self.lang, "Статус участника не подходит для этой команды.",
+                        "Статус учасника не підходить для цієї команди.", "Invalid member status."))
         link = self.db.execute("SELECT dest, owner FROM links WHERE chat=?", (chat,)).fetchone()
         if not link or not self.valid(chat, *link):
-            return self.send(chat, "The owner needs to check the log connection." if en else "Владельцу нужно проверить привязку журнала.")
+            return self.send(chat, pick(self.lang, "Владельцу нужно проверить привязку журнала.",
+                        "Власнику потрібно перевірити підключення журналу.", "The owner needs to check the log connection."))
         if (action[0] == "бан" and not confirmed and len(action[2].split()) > 3
                 and not re.match(r"^(?:[!/]|ириска\s)", raw, re.I)):
             return self.ask_ban(msg, target, action[2])
@@ -557,7 +664,7 @@ class Bot:
     def warning_count(self, chat, target, en):
         count = self.db.execute("SELECT count(*) FROM warnings WHERE chat=? AND target=?",
                                 (chat,target["id"])).fetchone()[0]
-        return self.send(chat, person(target) + (" · Warnings: " if en else " · Варны: ") + str(count))
+        return self.send(chat, person(target) + pick(self.lang," · Варны: "," · Попередження: "," · Warnings: ") + str(count))
 
     def moderate(self, msg, src, dest, action, en=False):
         chat, mid = msg["chat"]["id"], msg["message_id"]
@@ -603,6 +710,8 @@ class Bot:
                 stage("уведомление")
                 title = {"unmute":("Размут","Unmuted"), "unban":("Разбан","Unbanned"),
                          "unwarn":("Снят варн","Warning removed")}[cmd][en]
+                if self.lang=="uk":
+                    title = {"unmute":"Мут знято","unban":"Бан знято","unwarn":"Попередження знято"}[cmd]
                 result = f"{title} · №{case} · {person(target)} ← {person(msg['from'])}"
                 logged = self.send(dest,result)
                 stage("записано",report=logged)
@@ -610,14 +719,16 @@ class Bot:
                 stage("готово")
             except Failure:
                 stage("проверить отмену")
-                self.send(chat, "Check status and log." if en else "Проверьте статус и журнал.")
+                self.send(chat, pick(self.lang, "Проверьте статус и журнал.",
+                        "Перевірте статус та журнал.", "Check status and log."))
             return
         try:
             # For a direct ID action the command itself is the audit record.
             evidence = forward(src.get("message_id", mid))
         except Failure:
             stage("нет оригинала")
-            return self.send(chat, f"#{case} Forwarding failed. No action taken." if en else f"№{case} Оригинал не удалось переслать. Наказание не применено.")
+            return self.send(chat, pick(self.lang, f"№{case} Оригинал не удалось переслать. Наказание не применено.",
+                        f"№{case} Не вдалося переслати оригінал. Покарання не застосовано.", f"#{case} Forwarding failed. No action taken."))
         stage("оригинал", evidence=evidence)
         if stale(msg):
             stage("просрочено")
@@ -640,13 +751,20 @@ class Bot:
                     self.db.execute("INSERT INTO warnings VALUES(?,?,?,?)", (case,chat,target["id"],reason))
         except Failure:
             stage("нет подтверждения")
-            self.send(dest, f"#{case} Action unconfirmed. Check restrictions." if en else f"№{case} Telegram не подтвердил наказание. Проверьте ограничения.")
-            return self.send(chat, f"#{case} Check member status. Cleanup cancelled." if en else f"№{case} Проверьте статус участника. Очистка отменена.")
+            self.send(dest, pick(self.lang, f"№{case} Telegram не подтвердил наказание. Проверьте ограничения.",
+                        f"№{case} Дію не підтверджено. Перевірте обмеження.", f"#{case} Action unconfirmed. Check restrictions."))
+            return self.send(chat, pick(self.lang, f"№{case} Проверьте статус участника. Очистка отменена.",
+                        f"№{case} Перевірте статус учасника. Очищення скасовано.", f"#{case} Check member status. Cleanup cancelled."))
         stage("уведомление")
         report = (f"{title} · №{case}\nУчастник: {person(target)}\n"
                   f"Администратор: {person(msg['from'])}\nПричина: {reason}\n"
                   f"Выдано: {stamp(now)} (Киев)")
         try:
+            if self.lang == "uk":
+                title = {"мут":f"🔇 Мут на {seconds // 60} хв до {stamp(now + seconds)}",
+                         "бан":"🚫 Безстроковий бан","kick":"👋 Виключено з чату"}.get(cmd,"⚠️ Попередження")
+                report = (f"{title} · №{case}\nУчасник: {person(target)}\nАдміністратор: {person(msg['from'])}"
+                          f"\nПричина: {reason}\nЧас: {stamp(now)} (Київ)")
             if en:
                 report = (f"{title} · #{case}\nMember: {person(target)}\n"
                           f"Admin: {person(msg['from'])}\nReason: {reason}\nTime: {stamp(now)} (Kyiv)")
@@ -654,7 +772,8 @@ class Bot:
             logged = forward(notice)
         except Failure:
             stage("неполный журнал")
-            return self.send(chat, f"#{case} Check log and member status. Cleanup cancelled." if en else f"№{case} Отчёт не подтверждён. Проверьте журнал и наказание. Очистка отменена.")
+            return self.send(chat, pick(self.lang, f"№{case} Отчёт не подтверждён. Проверьте журнал и наказание. Очистка отменена.",
+                        f"№{case} Перевірте журнал та обмеження. Очищення скасовано.", f"#{case} Check log and member status. Cleanup cancelled."))
         stage("записано", report=logged)
         failed = False
         for item in dict.fromkeys((src.get("message_id", mid), mid, notice)):
@@ -664,7 +783,8 @@ class Bot:
                 failed = True
         if failed:
             stage("проверить очистку")
-            self.send(dest, f"#{case} Check cleanup. Some messages may already be deleted." if en else f"№{case} Проверьте очистку. Некоторые сообщения могли быть уже удалены.")
+            self.send(dest, pick(self.lang, f"№{case} Проверьте очистку. Некоторые сообщения могли быть уже удалены.",
+                        f"№{case} Перевірте очищення. Деякі повідомлення вже могли видалити.", f"#{case} Check cleanup. Some messages may already be deleted."))
         else:
             stage("готово")
 
@@ -678,6 +798,7 @@ class Dispatcher:
     """Single producer, bounded queues, FIFO per chat within each priority."""
 
     def __init__(self, path, api=telegram, workers=48, capacity=4096):
+        self.api = api
         self.db = sqlite3.connect(path, timeout=30)
         self.db.execute("PRAGMA journal_mode=WAL")
         Bot(self.db, api)
@@ -708,9 +829,19 @@ class Dispatcher:
     def submit(self, updates):
         # The polling offset can advance only after the batch is durable.
         batch = []
+        for item in updates:
+            if "pre_checkout_query" in item:
+                try:
+                    plans.checkout(self.db,item["pre_checkout_query"],self.api)
+                except Failure:
+                    LOG.warning("Проверка счёта не подтверждена")
         with self.db:
             if time.monotonic() >= self.next_cleanup:
                 self.db.execute("DELETE FROM confirmations WHERE expires<=?", (time.time(),))
+                self.db.execute("DELETE FROM sticker_edit WHERE expires<=?", (time.time(),))
+                self.db.execute("DELETE FROM invoices WHERE created<? AND pending=0 AND first_charge IS NULL AND NOT EXISTS (SELECT 1 FROM receipts WHERE receipts.token=invoices.token)",(time.time()-86400,))
+                self.db.execute("DELETE FROM activity WHERE ts<?", (time.time()-610,))
+                self.db.execute("DELETE FROM reviews WHERE ts<?", (time.time()-30*86400,))
                 self.next_cleanup = time.monotonic() + BAN_TTL
             for item in updates:
                 msg = item.get("message", {})
@@ -718,7 +849,10 @@ class Dispatcher:
                 if query:
                     data = query.get("data", "")
                     source = query.get("message") or {}
-                    if not (data.startswith("rp:") or re.fullmatch(r"ban:(yes|no):[0-9a-f]{24}", data)):
+                    if not (re.fullmatch(r"policy:(?:home|rules|(?:flood|spam|raid)(?::(?:on|off))?)",data)
+                            or re.fullmatch(r"review:[0-9a-f]{24}:(?:skip|warn|mute|delete|kick|ask|ban)",data)
+                            or re.fullmatch(r"st:(?:menu|(?:pick|del):[0-9]{1,2})",data)
+                            or re.fullmatch(r"locale:[0-9]+:(?:en|uk|ru)",data) or data.startswith("rp:") or re.fullmatch(r"ban:(yes|no):[0-9a-f]{24}", data)):
                         continue
                     if "chat" not in source or not source.get("date"):
                         continue
@@ -726,17 +860,24 @@ class Dispatcher:
                            "message_thread_id": source.get("message_thread_id"),
                            "from": query["from"], "operation": data[3:] if data.startswith("rp:") else data,
                            "query_id": query["id"], "date": int(time.time())}
+                elif ("successful_payment" in msg or "refunded_payment" in msg) and "chat" in msg:
+                    pass
                 elif "chat" not in msg or (stale(msg) and not msg.get("migrate_to_chat_id")):
                     continue
                 elif not msg.get("migrate_to_chat_id"):
                     raw = addressed(msg.get("text", "").strip())
-                    if not raw or not candidate(msg):
-                        continue
                     actor = msg.get("from") or {}
-                    if actor.get("is_bot", True) or msg.get("sender_chat") or msg.get("forward_origin"):
+                    if actor.get("is_bot", True) or msg.get("sender_chat"):
+                        continue
+                    monitor = msg["chat"]["type"]=="supergroup" and self.db.execute(
+                        "SELECT 1 FROM policies WHERE chat=?", (msg["chat"]["id"],)).fetchone()
+                    direct = "sticker" in msg and stickers.owner(msg)
+                    if not monitor and not direct and (not raw or not candidate(msg) or msg.get("forward_origin")):
                         continue
                     if not admit(self.db, msg, rp_action(msg)):
-                        continue
+                        if not monitor:
+                            continue
+                        msg = dict(msg,_filter_only=True)
                     msg = dict(msg, _admitted=True)
                 uid = item["update_id"]
                 if self.db.execute("SELECT 1 FROM failures WHERE uid=? AND attempts>=2", (uid,)).fetchone():
@@ -840,12 +981,20 @@ def main():
         except Failure:
             time.sleep(5)
     pool = Dispatcher(os.getenv("IRISKA_DB", "iriska.sqlite3"), workers=workers)
+    reminders = Bot(pool.db)
+    next_notice = 0
     offset = 0
     try:
         while True:
             pool.check()
+            if time.monotonic()>=next_notice:
+                next_notice = time.monotonic()+60
+                try:
+                    plans.due(reminders)
+                except Failure:
+                    LOG.warning("Напоминание не доставлено")
             try:
-                updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query"])
+                updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query","pre_checkout_query"])
             except Failure:
                 print("Не удалось получить события Telegram.", flush=True)
                 time.sleep(5)

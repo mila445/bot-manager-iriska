@@ -1,5 +1,6 @@
 """Chat-specific roleplay commands for Iriska."""
 import html
+import languages
 import re
 import secrets
 import time
@@ -53,9 +54,26 @@ ACTIONS = {normalize(alias): (adult, phrase)
            for adult, group in [(False, PUBLIC), (True, ADULT)]
            for names, phrase in group.items() for alias in names.split("|")}
 
+LOCAL = {}
+for row in languages.PUBLIC:
+    name, uk, en, uk_line, en_line = row.split("|")
+    action = ACTIONS[normalize(name)]
+    ACTIONS[uk] = ACTIONS[en] = action
+    LOCAL[action[1]] = {"uk":uk_line,"en":en_line}
+ACTIONS["дати п’ять"] = ACTIONS["дати п'ять"]
+
+def language(raw):
+    key = re.sub(r"^(?:(?:ириска|іриска|iriska),? |/|!\s*)", "", normalize(raw.split("\n")[0]))
+    for row in languages.PUBLIC:
+        _,uk,en,*_ = row.split("|")
+        for name,lang in ((uk,"uk"),(en,"en")):
+            if key==name or key.startswith(name+" "):
+                return lang
+    return "ru"
+
 def parse_action(raw):
     first, _, note = raw.strip().partition("\n")
-    key = re.sub(r"^(?:ириска,? |!\s*)", "", normalize(first))
+    key = re.sub(r"^(?:(?:ириска|іриска|iriska),? |/|!\s*)", "", normalize(first))
     name, _, target = key.rpartition(" ")
     if not re.fullmatch(r"@[a-z0-9_]{1,32}|[1-9][0-9]{0,15}", target):
         name, target = key, ""
@@ -82,9 +100,11 @@ def play(bot, msg, action):
     if target.isdecimal():
         member = bot.lookup(chat, int(target))
         if not member or member["status"] in ("left", "kicked") or member.get("is_member") is False:
-            return bot.send(chat, "Не удалось подтвердить участие в чате по этому ID.")
+            return bot.send(chat, languages.pick(bot.lang,"Не удалось подтвердить участие в чате по этому ID.",
+                "Не вдалося підтвердити участь у чаті за цим ID.","Could not confirm membership by ID."))
         target = link(member["user"])
     emoji, line = phrase.split(" ", 1)
+    line = LOCAL.get(phrase,{}).get(bot.lang,line)
     text = f'{emoji} {link(msg["from"])} → {target}\n{line}'
     if note:
         text += "\n💬 «" + html.escape(note[:500]) + "»"
@@ -97,8 +117,14 @@ def guide(bot, chat):
     names.append("ударить")
     text = "🎭 РП · Ответьте на сообщение или укажите @ник или ID. Реплика — со второй строки.\n"
     text += ", ".join(names) + "."
+    if bot.lang != "ru":
+        idx = 1 if bot.lang == "uk" else 2
+        text = ("🎭 Відповідайте на повідомлення або додайте @нік чи ID.\n" if idx==1 else
+                "🎭 Reply or add @username or ID.\n") + ", ".join(row.split("|")[idx] for row in languages.PUBLIC)
     if enabled(bot, chat):
-        text += "\n🔞 Доступны взрослые сценарии по взаимному согласию."
+        text += languages.pick(bot.lang,"\n🔞 Доступны взрослые сценарии по взаимному согласию.",
+                               "\n🔞 Доступні дорослі сценарії за взаємною згодою.",
+                               "\n🔞 Adult scenarios require mutual consent.")
     return bot.send(chat, text)
 
 def panel(bot, chat, text, en):
@@ -106,6 +132,8 @@ def panel(bot, chat, text, en):
         label = "☑ Disable 18+ RP" if enabled(bot, chat) else "☐ Enable 18+ RP"
     else:
         label = "☑ Отключить РП 18+" if enabled(bot, chat) else "☐ Включить РП 18+"
+    if bot.lang == "uk":
+        label = "☑ Вимкнути РП 18+" if enabled(bot,chat) else "☐ Увімкнути РП 18+"
     op = "off" if label.startswith("☑") else "ask"
     return bot.api("sendMessage", chat_id=chat, text=text, reply_markup={
         "inline_keyboard": [[{"text": label, "callback_data": "rp:" + op}]]})
