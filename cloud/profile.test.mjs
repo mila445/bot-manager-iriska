@@ -1,0 +1,30 @@
+// TASKS.md, часть Д: профиль. Не менять.
+import {live,assert} from './live.mjs'
+const settle=async f=>{for(let i=0;i<8;i++)await f.tick(2)}
+const who={from:{id:7,is_bot:false,first_name:'Вася'}}
+const photos=n=>(m,p)=>m==='getUserProfilePhotos'?{ok:true,result:{total_count:n,photos:n?[[{file_id:'small',width:160,height:160},{file_id:'big',width:640,height:640}]]:[]}}:undefined
+const setup=f=>f.config({owner:1,title:'Чат',migrated:true,ranks:{7:{n:3,name:'Вася'}}})
+
+live('кто я и мой профиль: аватар и подпись',async f=>{
+ setup(f);f.handle=photos(1)
+ for(const s of ['Кто я','Мой профиль','Ириска, мой профиль']){
+   const n=f.list('sendPhoto').length;await f.send(s,7,who);await settle(f)
+   const x=f.list('sendPhoto').slice(n);assert.equal(x.length,1,s)
+   assert.equal(x[0].photo,'big');assert.match(x[0].caption,/Вася/);assert.doesNotMatch(x[0].caption,/undefined|null|NaN/)
+ }
+})
+live('аватар закрыт: профиль текстом',async f=>{
+ setup(f);f.handle=photos(0);await f.send('Кто я',7,who);await settle(f)
+ assert.equal(f.list('sendPhoto').length,0);assert.match(f.last()?.text||'',/Вася/)
+})
+live('фото не отправилось: профиль текстом',async f=>{
+ setup(f);const p=photos(1);f.handle=(m,x)=>m==='sendPhoto'?{ok:false,error_code:400,description:'Bad Request: wrong file identifier'}:p(m,x)
+ await f.send('Кто я',7,who);await settle(f);assert.match(f.last()?.text||'',/Вася/)
+})
+live('пред виден в профиле только у своего',async f=>{
+ setup(f);f.handle=photos(0);f.config({ranks:{}})
+ await f.send('Пред флуд',1,{reply_to_message:f.msg('плохо',7,who)});await settle(f)
+ await f.send('Кто я',7,who);await settle(f);assert.match(f.last().text,/1\s*\/\s*3/)
+ await f.send('Кто я',8,{from:{id:8,is_bot:false,first_name:'Петя'}});await settle(f)
+ assert.match(f.last().text,/Петя/);assert.doesNotMatch(f.last().text,/\/\s*3/)
+})

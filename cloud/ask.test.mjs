@@ -47,8 +47,8 @@ ask('погода сломалась: одна честная фраза',async 
 ask('кто лох: человек из чата и процент',async f=>{
  for(const [id,first_name] of [[11,'Вася'],[12,'Петя'],[13,'Оля']])await f.send('всем привет',id,{from:{id,is_bot:false,first_name}})
  await f.send('бип',14,{from:{id:14,is_bot:true,first_name:'Робот'}})
- for(const s of ['Ириска, кто там лох?','Ириска кто лох','Ириска, кто тут самый красивый?']){
-   const n=said(f).length;await f.send(s,11);await settle(f)
+ for(const s of ['Ириска, кто там лох?','Ириска кто лох','Ириска, кто тут самый красивый?','Ириска, кто сегодня напьётся?','Ириска, кто съел мой борщ?','Ириска, кто меня любит']){
+   const n=said(f).length;await f.send(s,11);await settle(f);await f.tick(20)
    const x=said(f).slice(n).join('\n')
    assert.match(x,/Вася|Петя|Оля/,s);assert.match(x,/\d+\s*%/,s);assert.doesNotMatch(x,/Робот|tg:\/\/user|@/,s)
  }
@@ -65,4 +65,9 @@ ask('без имени молчит',async f=>{
 ask('разговор работает и при выключенном ИИ защиты',async f=>{
  f.config({ai:null});await f.send('Ириска, как дела?',7);await settle(f)
  assert.ok(f.ai>0)
+})
+ask('кто такой Пушкин: это вопрос к ИИ, не гадание',async f=>{
+ await f.send('всем привет',11,{from:{id:11,is_bot:false,first_name:'Вася'}})
+ await f.send('Ириска, кто такой Пушкин?',12);await settle(f)
+ assert.ok(f.ai>0);assert.ok(said(f).every(x=>!/Вася/.test(x)))
 })
