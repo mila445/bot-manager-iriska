@@ -776,6 +776,7 @@ export const keys = {
   "проверка": "review",
   "перевірка": "review",
   "warn": "warn",
+  "пред": "warn",
   "варн": "warn",
   "попередження": "warn",
   "mute": "mute",

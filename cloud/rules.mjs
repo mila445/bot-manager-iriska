@@ -6,11 +6,11 @@ const dict=new Map()
 for(const [lang,table] of Object.entries(words))
   for(const [name,cmd] of Object.entries(table)) dict.set(norm(name),[cmd,lang])
 for(const [lang,table] of Object.entries({
- ru:{мут:'mute',бан:'ban',варн:'warn',предупреждение:'warn',язык:'language',жалоба:'report'},
- uk:{заглушити:'mute',заблокувати:'ban',попередження:'warn',мова:'language',скарга:'report','правила чату':'rules','ші':'ai'},
- en:{mute:'mute',ban:'ban',warn:'warn',report:'report',lang:'language',language:'language',start:'start',ai:'ai',rules:'rules',terms:'terms',paysupport:'paysupport',cancelplan:'cancelplan'}
+ ru:{пред:'warn','снять пред':'unwarn','-пред':'unwarn',преды:'warns','сбросить преды':'resetwarns',мут:'mute',бан:'ban',варн:'warn',предупреждение:'warn',язык:'language',жалоба:'report'},
+ uk:{'зняти пред':'unwarn',преди:'warns','скинути преди':'resetwarns',заглушити:'mute',заблокувати:'ban',попередження:'warn',мова:'language',скарга:'report','правила чату':'rules','ші':'ai'},
+ en:{'reset warnings':'resetwarns','reset warns':'resetwarns',mute:'mute',ban:'ban',warn:'warn',report:'report',lang:'language',language:'language',start:'start',ai:'ai',rules:'rules',terms:'terms',paysupport:'paysupport',cancelplan:'cancelplan'}
 }))for(const [name,cmd] of Object.entries(table))dict.set(name,[cmd,lang])
-export const mods=['mute','ban','warn','kick','unmute','unban','warns','unwarn']
+export const mods=['mute','ban','warn','kick','unmute','unban','warns','unwarn','resetwarns']
 export const key=s=>Object.hasOwn(keys,norm(s))?keys[norm(s)]:norm(s)
 export function duration(raw){
  const m=norm(raw).match(/^(\d{1,6})([^\s\d]*)(?:\s+(.+))?$/u)

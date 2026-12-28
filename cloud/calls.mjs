@@ -41,7 +41,7 @@ export async function callStaff(ctx,task,options={}){
  let rows=[[view,skip]]
  if(options.vision)rows.push([[tr('Запретить','Заборонити','Block'),'porn'],[tr('Разрешить','Дозволити','Allow'),'safe']])
  else if(task.target){
-   rows=task.channel?[[view,ban,skip]]:[[view,mute],[[tr('Варн','Попередження','Warn'),'warn'],ban,skip]]
+   rows=task.channel?[[view,ban,skip]]:[[view,mute],[[tr('Пред','Пред','Warn'),'warn'],ban,skip]]
    if(!human)rows.push([[tr('Удалить','Видалити','Delete'),'delete']])
  }
  if(j.type==='mod'&&j.sample)rows.push([[tr('ИИ ошибся','ШІ помилився','AI was wrong'),'wrong']])
@@ -84,7 +84,7 @@ export async function decide(ctx,item,op,k){
  }
  if(['skip','wrong','ask'].includes(op))await remove(c,[item.card])
  else{
-   const label={mute:tr('Мут','Мут','Mute')+' '+item.minutes+tr(' мин',' хв',' min'),warn:tr('Варн','Попередження','Warn'),
+   const label={mute:tr('Мут','Мут','Mute')+' '+item.minutes+tr(' мин',' хв',' min'),warn:tr('Пред','Пред','Warn'),
      ban:tr('Бан','Бан','Ban'),delete:tr('Удалено','Видалено','Deleted'),safe:'✅',porn:'⛔'}[op]
    await edit(escape(label+' · '+name),{inline_keyboard:[]})
    await db.track(c,'result',[item.card])

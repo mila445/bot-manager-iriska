@@ -1,3 +1,4 @@
+import {settings} from './warnings.mjs'
 import {working,logRoom} from './journal.mjs'
 import {features,enabled,delays} from './features.mjs'
 import {creator,rank,assign,rights,roster} from './ranks.mjs'
@@ -90,7 +91,7 @@ export async function menu(ctx){
      back=key
      body='<blockquote expandable>'+escape(act==='powers'?rights(tr):tr(...f.example))+'</blockquote>'
    }else{
-     if(write&&!['language','rules','ranks','log','words'].includes(key))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить','Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'success':'primary')])
+     if(write&&!['language','rules','ranks','log','words','warns'].includes(key))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить','Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'success':'primary')])
      if(write&&['rules','words','welcome'].includes(key)){
        if(act==='input'){
          db.set('input:'+actor,{key,c,end:time+600})
@@ -134,6 +135,12 @@ export async function menu(ctx){
        rows.push([b(cfg.fightAuto?tr('Только звать','Лише кликати','Alerts only'):tr('Разрешить мут','Дозволити мут','Allow mutes'),'fights.auto.'+Number(!cfg.fightAuto),c,page,'danger')])
        body+='\n'+tr('Начавший / второй','Перший / другий','Starter / responder')
        for(const k of ['firstMinutes','secondMinutes'])rows.push([5,15,30,60].map(n=>b(((cfg[k]||(k==='firstMinutes'?15:5))===n?'✓ ':'')+span(n*60,tr),'fights.'+k+'.'+n)))
+     }
+     if(key==='warns'){
+       const panel=settings(cfg,tr,(text,x)=>b(text,'warns.set.'+x),act==='set'?arg:null)
+       if(act==='set')db.save(c,cfg)
+       body+='\n'+panel.text
+       if(write)rows.push(...panel.rows)
      }
      if(write&&key==='reports'){
        if(act==='minutes'){cfg.reportMinutes=+arg;db.save(c,cfg)}

@@ -1,3 +1,4 @@
+import {settings} from './warnings.mjs'
 import {features,enabled} from './features.mjs'
 import {creator,rank,assign} from './ranks.mjs'
 import {say} from './voice.mjs'
@@ -50,12 +51,13 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    if(op==='lang')cfg.lang=arg
    if(op==='rank')assign(db,c,actor,+arg.split('.')[0],+arg.split('.')[1])
    if(op==='migrate')cfg.migrated=true
+   if(op==='warn')settings(cfg,tr,()=>null,arg)
    if(op==='flag'){
      const k=choices[w.step-4]
      ;(cfg.flags??={})[k]=arg==='1'
      if(k==='ai')cfg.ai=arg==='1'?'review':null
    }
-   if(!['check','rank'].includes(op))w.step++
+   if(!['check','rank','warn'].includes(op))w.step++
    if(op!=='rank')db.save(c,cfg)
    j.wizard=w
  }
@@ -101,7 +103,11 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    text=tr(...feature.name)+'\n'+tr(...feature.info)
    rows.push([b(tr('Включить','Увімкнути','Enable'),'flag','1'),b(tr('Выключить','Вимкнути','Disable'),'flag','0')])
  }
- if(w.step<8){rows.push([b(tr('Пропустить','Пропустити','Skip'),'skip')]);db.set(key,w)}
+ if(w.step===8){
+   const panel=settings(cfg,tr,(t,x)=>b(t,'warn',x))
+   text=panel.text;rows=panel.rows
+ }
+ if(w.step<9){rows.push([b(tr('Пропустить','Пропустити','Skip'),'skip')]);db.set(key,w)}
  else{
    db.del(key);db.del('keyboard:'+actor)
    const x=db.cfg(c)

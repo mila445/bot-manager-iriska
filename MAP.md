@@ -82,3 +82,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 
 - `calls.mjs` — общий зов в группе, `calls:ЧАТ` ограничивает автоматические зовы. `reports.mjs` хранит жалобщиков только для журнала. `journal.mjs` — рабочий чат, добровольный журнал (flags.log), предупреждения о сбое (broken:ЧАТ). Проверки в calls.test.mjs и journal.test.mjs.
 - `ask.mjs`, ask.test.mjs, questions.test.mjs — Ириска, который час / погода / кто… / вероятность. writers — последние авторы, cities — 500 городов. Worker выполняет поиск и прогноз, ответ возвращается в jobs.
+- `warnings.mjs`, warns.test.mjs, warning-extra.test.mjs — Пред, Преды, Снять пред, -пред, Сбросить преды. policy.warns задаёт третье действие. warnMigration — дата обновления, cycle:warn:ЧАТ:УЧАСТНИК защищает от одновременных наказаний.

@@ -1,3 +1,4 @@
+import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
 import {respond,rememberWriter} from './ask.mjs'
 import {callStaff,decide} from './calls.mjs'
 import {working,logRoom,journal,entry} from './journal.mjs'
@@ -23,7 +24,7 @@ const choose=(lang,ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
 const present=a=>a.status==='member'||a.status==='restricted'&&a.is_member
 const safe=n=>Number.isSafeInteger(+n)&&+n>0
 const names=Object.values(labels)
-const actions={mute:['Мут','Мут','Mute'],warn:['Варн','Попередження','Warning'],kick:['Кик','Кік','Kick'],ban:['Бан','Бан','Ban'],delete:['Удаление','Видалення','Deletion'],unwarn:['Снят варн','Попередження знято','Warning removed'],unmute:['Размут','Мут знято','Unmuted'],unban:['Разбан','Бан знято','Unbanned']}
+const actions={mute:['Мут','Мут','Mute'],warn:['Варн','Попередження','Warning'],kick:['Кик','Кік','Kick'],ban:['Бан','Бан','Ban'],delete:['Удаление','Видалення','Deletion'],unwarn:['Пред снят','Пред знято','Warning removed'],unmute:['Размут','Мут знято','Unmuted'],unban:['Разбан','Бан знято','Unbanned']}
 function api(db,j){
  const indexes={}
  j.calls??={}
@@ -152,9 +153,11 @@ export async function execute(db,j){
    }
  }
  async function moderate(task){
-   const {c,target,id,by,reason='—',seconds=0,channel,manual,series,thread}=task
+   const {c,target,id,by,reason='—',channel,manual,series,thread}=task
    const policy=db.cfg(c)
-   const op=task.op
+   let {op,seconds=0}=task
+   const warning=['warn','unwarn','resetwarns'].includes(op)
+   if(warning&&!beginWarning(ctx,task))return
    if(!working(policy)||!safe(target)&&!channel||channel&&target>=0)return
    if(env.BILLING==='1'&&env.SUPPORT&&!policy.free&&Math.max(policy.trial||0,policy.end||0)<=now())return
    if(by&&!await allowed(db,member,c,by,op,target))return
@@ -187,11 +190,10 @@ export async function execute(db,j){
         op==='unban'?a.status!=='kicked':op==='unmute'?a.status!=='restricted':
         op!=='warns'&&!present(a))return
    }
-   const wk='warn:'+c+':'+target
-   if(op==='warns')return send(tr('Варны','Попередження','Warnings')+' · '+target+' · '+db.get(wk,[]).length)
+   if(op==='warns')return send(listText(db,c,target,tr))
    if(op==='mute'&&(!Number.isInteger(seconds)||seconds<60||seconds>31536000))return
    if(!j.applied&&(!working(db.cfg(c))||by&&!await allowed(db,member,c,by,op,target)))return
-   const undo=op.startsWith('un')
+   const undo=op.startsWith('un')||op==='resetwarns'
    if(!undo&&!task.logged&&id>0)await journal(ctx,c,async d=>{
      try{if(!await forward(c,d,id))j.gone=true}
      catch(e){
@@ -201,28 +203,41 @@ export async function execute(db,j){
    })
    if(!j.started&&!j.applied&&m.date&&now()-m.date>300)return
    j.started=true
-   const p={chat_id:c,user_id:target}
-   if(op==='mute'||op==='unmute'){
-     const allowed=op==='unmute'
-     const permissions=allowed?(await call('getChat',{chat_id:c})).permissions||{can_send_messages:true}:{can_send_messages:false}
-     j.until??=now()+seconds
-     if(!allowed&&j.until-now()<40&&!Object.keys(j.calls).some(k=>k.includes('restrictChatMember')))return
-     await call('restrictChatMember',{...p,permissions,until_date:allowed?0:j.until})
-   }else if(op==='ban'){
-     if(channel)await call('banChatSenderChat',{chat_id:c,sender_chat_id:target})
-     else{await call('banChatMember',p);rememberWriter(db,c,{id:target},true)}
-   }else if(op==='kick'||op==='unban')await call('unbanChatMember',{...p,only_if_banned:op==='unban'})
-   else if(op==='warn'||op==='unwarn'){
-     const list=db.get(wk,[])
-     if(op==='warn'&&!list.some(x=>x.id===j.id))list.push({id:j.id,reason})
-     if(op==='unwarn'&&!j.removed){j.removed=true;list.pop()}
-     db.set(wk,list);db.persist(j)
-   }else if(op!=='delete')return
+   if(warning){
+     const state=changeWarning(ctx,task)
+     if(!state)return
+     if(state.third&&!state.failed){
+       op=state.policy.act
+       seconds=op==='mute'?state.policy.minutes*60:0
+     }
+   }
+   try{
+     const p={chat_id:c,user_id:target}
+     if(op==='mute'||op==='unmute'){
+       const allowed=op==='unmute'
+       const permissions=allowed?(await call('getChat',{chat_id:c})).permissions||{can_send_messages:true}:{can_send_messages:false}
+       j.until??=now()+seconds
+       if(!allowed&&j.until-now()<40&&!Object.keys(j.calls).some(k=>k.includes('restrictChatMember')))return
+       await call('restrictChatMember',{...p,permissions,until_date:allowed?0:j.until})
+     }else if(op==='ban'){
+       if(channel)await call('banChatSenderChat',{chat_id:c,sender_chat_id:target})
+       else{await call('banChatMember',p);rememberWriter(db,c,{id:target},true)}
+     }else if(op==='kick'||op==='unban')await call('unbanChatMember',{...p,only_if_banned:op==='unban'})
+     else if(op!=='delete'&&!warning)return
+   }catch(e){
+     if(!j.warning?.third||!e.permanent)throw e
+     j.warning.failed=true
+   }
+   if(warning)completeWarning(ctx,task)
    j.applied=true;db.persist(j)
    const durationText=seconds?' · '+seconds/60+tr(' мин',' хв',' min'):''
-   const label=tr(...actions[op])+durationText
-   const text=entry(ctx,task,label)
-   if(manual||undo||j.sanction){
+   const info=warning&&warningText(ctx,task)
+   const label=warning?info.label:tr(...actions[op])+durationText
+   const text=entry(ctx,task,label,info.extra)
+   if(warning){
+     if(task.op==='warn'&&!j.warning.third)await warningCard(ctx,task,info.text)
+     else await send(info.text,{},c)
+   }else if(manual||undo||j.sanction){
      await send(label+' · '+(task.name||target)+' · '+reason.slice(0,500),thread?{message_thread_id:thread}:{},c)
    }
    if(!undo&&(manual||op==='delete'||op==='mute'||channel))await remove(c,series||[id])
@@ -321,6 +336,7 @@ export async function execute(db,j){
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
    if(item.undoFight)return undoFight(ctx,item,k)
+   if(item.warning)return warningButton(ctx,item,k,op)
    if(item.staff)return decide(ctx,item,op,k)
    if(item.rows)return clear(ctx,item,op)
    if(item.resign){

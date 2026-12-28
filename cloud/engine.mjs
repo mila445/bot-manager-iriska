@@ -38,6 +38,14 @@ export class Engine {
      'CREATE TABLE IF NOT EXISTS done(id INTEGER PRIMARY KEY,stamp INTEGER)',
      'CREATE TABLE IF NOT EXISTS receipts(charge TEXT PRIMARY KEY,v TEXT) WITHOUT ROWID'
    ])this.sql.exec(query)
+   if(!this.get('warnMigration')){
+     const stamp=now()
+     for(const {k,v} of this.exec("SELECT k,v FROM state WHERE k LIKE 'warn:%'")){
+       const rows=JSON.parse(v)
+       if(rows.some(x=>!x.time))this.set(k,rows.map(x=>({time:stamp,...x})))
+     }
+     this.set('warnMigration',stamp)
+   }
    this.stats=this.get('day',{})
    // Recover small counters together with a protection window after eviction.
    const saved=this.exec("SELECT v FROM state WHERE k LIKE 'window:%' ORDER BY json_extract(v,'$.meter.do') DESC LIMIT 1")[0]
