@@ -1,4 +1,8 @@
 """Ириска — модерация Telegram и отдельный журнал."""
+import http.client
+import logging
+import secrets
+import unicodedata
 import roleplay
 import queue
 import threading
@@ -13,6 +17,12 @@ import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+RP_USER_SECONDS = 10
+RP_CHAT_LIMIT = 10
+WINDOW = 60
+MAX_AGE = 300
+BAN_TTL = 60
+LOG = logging.getLogger("iriska")
 KYIV = ZoneInfo("Europe/Kyiv")
 HELP = """🍬 Ириска · Команды
 Кто админ? — команда чата
@@ -58,7 +68,21 @@ RU = {"рп":"rp", "рп команды":"rp", "рп-команды":"rp", "по
 EN = {"mute":"мут", "ban":"бан", "warn":"варн"}
 
 
+def addressed(raw, username=None):
+    match = re.match(r"^(/\w+)@(\w+)(?=\s|$)", raw)
+    if not match:
+        return raw
+    username = username or os.getenv("IRISKA_USERNAME")
+    if username and username.lstrip("@").lower() != match[2].lower():
+        return ""
+    return match[1] + raw[match.end():]
+
+
 def command(raw):
+    raw = addressed(raw.strip())
+    if raw.lower().split(maxsplit=1)[:1] == ["/start"]:
+        return "start", "ru"
+    raw = re.sub(r"^/(?=(?:бан|мут|варн|предупреждение|помощь|настройки|админы|кик|разбан|размут)\b)", "", raw, flags=re.I)
     if re.fullmatch(r"ириска,?\s+уйди (?:с|из) чата[.!]?", raw.strip(), re.I):
         return "leave", "ru"
     text = re.sub(r"^(?:ириска\s+|!)", "", raw.strip(), flags=re.I).strip()
@@ -90,19 +114,33 @@ class Failure(Exception):
     pass
 
 
+def log_error(method, code, description):
+    text = " ".join(str(description).split())
+    token = os.getenv("BOT_TOKEN")
+    if token:
+        text = text.replace(token, "[скрыто]")
+    text = re.sub(r"\d+:[\w-]{12,}", "[скрыто]", text)
+    LOG.warning("Telegram %s %s %s", method, code, text[:400])
+
+
 def telegram(method, **params):
     for attempt in range(3):
         try:
             return request(method, **params)
         except urllib.error.HTTPError as exc:
             with exc:
-                if exc.code != 429 or attempt == 2:
-                    raise Failure(method) from None
                 try:
-                    delay = int(json.load(exc)["parameters"]["retry_after"])
-                except (OSError, ValueError, KeyError, TypeError):
+                    data = json.load(exc)
+                except (OSError, ValueError, http.client.HTTPException):
+                    data = {}
+                log_error(method, exc.code, data.get("description", exc.reason))
+                delay = data.get("parameters", {}).get("retry_after")
+                if exc.code != 429 or attempt == 2 or not isinstance(delay, int):
                     raise Failure(method) from None
             time.sleep(max(1, delay))
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            log_error(method, "сеть", type(exc).__name__)
+            raise Failure(method) from None
 
 
 class SendGate:
@@ -132,15 +170,11 @@ def request(method, **params):
     url = "https://api.telegram.org/bot" + os.environ["BOT_TOKEN"] + "/" + method
     req = urllib.request.Request(url, json.dumps(params).encode(),
                                  {"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=45) as response:
-            data = json.load(response)
-        if data.get("ok"):
-            return data["result"]
-    except urllib.error.HTTPError:
-        raise
-    except (OSError, ValueError):
-        pass
+    with urllib.request.urlopen(req, timeout=45) as response:
+        data = json.load(response)
+    if data.get("ok"):
+        return data["result"]
+    log_error(method, data.get("error_code"), data.get("description"))
     raise Failure(method)
 
 
@@ -153,6 +187,20 @@ def stamp(ts):
     return datetime.fromtimestamp(ts, KYIV).strftime("%d.%m.%Y %H:%M")
 
 
+class AmbiguousYear(ValueError):
+    pass
+
+
+UNITS = {
+    60: "м мин минута минуту минуты минут хв хвилина хвилину хвилини хвилин m min",
+    3600: "ч час часа часов г година годину години годин h",
+    86400: "д день дня дней сут сутки суток дні днів доба добу доби діб d",
+    604800: "н нед неделя неделю недели недель тиж тижд тиждень тижні тижня тижнів w wk",
+    2592000: "мес месяц месяца месяцев міс місяць місяця місяці місяців mo mon",
+}
+SECONDS = {word: value for value, words in UNITS.items() for word in words.split()}
+
+
 def parse(text):
     parts = text.split(maxsplit=1)
     if not parts or parts[0].lower() not in ("мут", "бан", "предупреждение", "варн"):
@@ -161,13 +209,22 @@ def parse(text):
     reason = parts[1].strip() if len(parts) > 1 else ""
     seconds = 0
     if cmd == "мут":
-        match = re.fullmatch(r"([0-9]{1,6})(?:[ \t]*(минут[ау]?|мин|м|час(?:а|ов)?|ч|день|дня|дней|д|сутки|суток|m|h|d))?(?:\s+(.+))?",
-                             reason, re.I | re.S)
+        match = re.fullmatch(r"([0-9]{1,6})([^\d\s]*)(?:\s+(.+))?", reason, re.S)
         if not match:
             raise ValueError
-        number, unit, reason = match.groups()
-        seconds = int(number) * {"м":60, "ч":3600, "д":86400, "с":86400,
-                                 "m":60, "h":3600, "d":86400}[(unit or "м").lower()[0]]
+        number, suffix, reason = match.groups()
+        rest = (reason or "").split(maxsplit=1)
+        unit = (suffix or (rest[0] if rest else "")).lower().rstrip(".")
+        if unit in ("год", "года", "лет"):
+            raise AmbiguousYear
+        if unit in SECONDS:
+            if not suffix:
+                reason = rest[1] if len(rest) > 1 else ""
+            seconds = int(number) * SECONDS[unit]
+        elif suffix:
+            raise ValueError
+        else:
+            seconds = int(number) * 60
         if not 60 <= seconds <= 365 * 86400:
             raise ValueError
     elif cmd == "бан" and not reason:
@@ -178,10 +235,65 @@ def parse(text):
     return cmd, seconds, " ".join(reason.split())
 
 
+def stale(msg):
+    return "date" in msg and msg["date"] < time.time() - MAX_AGE
+
+
+def rp_action(msg):
+    raw = msg.get("text", "")
+    if not command(raw):
+        return roleplay.parse_action(raw)
+
+
+def clean_note(note):
+    value = unicodedata.normalize("NFKC", note)
+    value = "".join(c for c in value if unicodedata.category(c) != "Cf")
+    if re.search(r"@|://|(?:https?|tg|mailto):|[\w-][.。․][\w-]|\bt\s*\.\s*me\b", value, re.I):
+        return ""
+    return note
+
+
+def admit(db, msg, action):
+    """Called by the single producer inside the inbox transaction."""
+    chat = msg["chat"]["id"]
+    user = msg.get("from", {}).get("id")
+    now = time.time()
+    if action:
+        reply = msg.get("reply_to_message") or {}
+        if not action[2] and (not reply.get("from") or reply.get("sender_chat")
+                              or reply.get("chat", {}).get("id") != chat):
+            return False
+        if action[0] and not db.execute(
+                "SELECT 1 FROM roleplay WHERE chat=? AND adult=1", (chat,)).fetchone():
+            return False
+        kind = "rp"
+    elif msg.get("text", "").strip().lower() in ("помощь", "настройки", "админы"):
+        kind = "help"
+    else:
+        return True
+    db.execute("DELETE FROM throttle WHERE stamp<=?", (now - WINDOW,))
+    recent = db.execute("SELECT actor,stamp FROM throttle WHERE chat=? AND kind=?",
+                        (chat, kind)).fetchall()
+    if kind == "help" and recent:
+        return False
+    if len(recent) >= RP_CHAT_LIMIT or any(
+            actor == user and now - stamp < RP_USER_SECONDS for actor, stamp in recent):
+        return False
+    db.execute("INSERT INTO throttle VALUES(?,?,?,?)", (chat, kind, user, now))
+    return True
+
+
 class Bot:
     def __init__(self, db, api=telegram):
-        self.db, self.api = db, api
+        self.db, self.transport = db, api
+        self.topic = (None, None)
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS throttle(chat INTEGER, kind TEXT, actor INTEGER, stamp REAL);
+        CREATE INDEX IF NOT EXISTS throttle_age ON throttle(stamp);
+        CREATE INDEX IF NOT EXISTS throttle_chat ON throttle(chat,kind);
+        CREATE TABLE IF NOT EXISTS confirmations(token TEXT PRIMARY KEY, chat INTEGER,
+          actor INTEGER, prompt INTEGER, expires REAL, body TEXT);
+        CREATE TABLE IF NOT EXISTS failures(uid INTEGER PRIMARY KEY, attempts INTEGER, error TEXT);
         CREATE TABLE IF NOT EXISTS roleplay(chat INTEGER PRIMARY KEY, adult INTEGER NOT NULL,
           owner INTEGER, token TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS languages(uid INTEGER PRIMARY KEY, lang TEXT);
@@ -191,6 +303,12 @@ class Bot:
         CREATE TABLE IF NOT EXISTS cases(id INTEGER PRIMARY KEY, chat INTEGER, msg INTEGER,
           dest INTEGER, evidence INTEGER, report INTEGER, stage TEXT, UNIQUE(chat,msg));
         """)
+
+    def api(self, method, **params):
+        chat, thread = self.topic
+        if method == "sendMessage" and thread and params.get("chat_id") == chat:
+            params.setdefault("message_thread_id", thread)
+        return self.transport(method, **params)
 
     def send(self, chat, text):
         return self.api("sendMessage", chat_id=chat, text=text,
@@ -220,7 +338,61 @@ class Bot:
         return self.db.execute("SELECT 1 FROM links WHERE chat=? OR dest IN (?,?)",
                                (dest, dest, chat)).fetchone()
 
-    def handle(self, msg):
+    def handle(self, msg, *, admitted=False, confirmed=False):
+        if stale(msg) and not msg.get("migrate_to_chat_id"):
+            return
+        chat = msg["chat"]["id"]
+        self.topic = chat, msg.get("message_thread_id")
+        if msg.get("migrate_to_chat_id"):
+            new = msg["migrate_to_chat_id"]
+            with self.db:
+                for column in ("chat", "dest"):
+                    self.db.execute(f"UPDATE links SET {column}=? WHERE {column}=?", (new, chat))
+                self.db.execute("UPDATE warnings SET chat=? WHERE chat=?", (new, chat))
+            return
+        if not admitted and "query_id" not in msg:
+            with self.db:
+                if not admit(self.db, msg, rp_action(msg)):
+                    return
+        return self.process(msg, confirmed)
+
+    def ask_ban(self, msg, target, reason):
+        token = secrets.token_hex(12)
+        chat = msg["chat"]["id"]
+        buttons = [{"text": title, "callback_data": f"ban:{op}:{token}"}
+                   for title, op in (("Забанить", "yes"), ("Отмена", "no"))]
+        prompt = self.api("sendMessage", chat_id=chat,
+                          text=f"Забанить навсегда {person(target)}?\n{reason}\nНа решение — 60 секунд.",
+                          reply_markup={"inline_keyboard": [buttons]})["message_id"]
+        with self.db:
+            self.db.execute("DELETE FROM confirmations WHERE expires<=?", (time.time(),))
+            self.db.execute("INSERT INTO confirmations VALUES(?,?,?,?,?,?)",
+                            (token, chat, msg["from"]["id"], prompt, time.time()+BAN_TTL, json.dumps(msg)))
+
+    def confirm_ban(self, msg):
+        _, op, token = msg["operation"].split(":", 2)
+        chat, actor = msg["chat"]["id"], msg["from"]["id"]
+        with self.db:
+            row = self.db.execute("""DELETE FROM confirmations WHERE token=? AND chat=?
+                AND actor=? AND prompt=? AND expires>? RETURNING body""",
+                (token, chat, actor, msg["message_id"], time.time())).fetchone()
+        answer = "Проверяю права." if op == "yes" else "Отменено."
+        if not row:
+            answer = "Кнопка недоступна или время вышло."
+        try:
+            self.api("answerCallbackQuery", callback_query_id=msg["query_id"], text=answer)
+        except Failure:
+            pass
+        if row:
+            try:
+                self.api("deleteMessage", chat_id=chat, message_id=msg["message_id"])
+            except Failure:
+                pass
+            if op == "yes":
+                # Recheck the original actor, target, log and command age.
+                return self.handle(json.loads(row[0]), confirmed=True)
+
+    def process(self, msg, confirmed):
         raw = msg.get("text", "").strip()
         actor = msg.get("from")
         if not actor or actor["is_bot"] or msg.get("sender_chat") or msg.get("forward_origin"):
@@ -228,10 +400,20 @@ class Bot:
         chat, uid = msg["chat"]["id"], actor["id"]
         group = msg["chat"]["type"] in ("group", "supergroup")
         if "query_id" in msg:
+            if group and msg["operation"].startswith("ban:"):
+                return self.confirm_ban(msg)
             if group:
                 return roleplay.callback(self, msg)
             return
+        raw = addressed(raw)
         parsed = command(raw)
+        if parsed and parsed[0] == "start":
+            if msg["chat"]["type"] == "private":
+                return self.send(chat, "🍬 Я Ириска. Помогаю модерировать чаты и веду журнал. "
+                                 "Добавьте меня администратором в основную супергруппу и закрытый журнал "
+                                 "одного владельца. В журнале напишите «Ириска номер», "
+                                 "в основной группе — «Ириска журнал НОМЕР». Справка — «Ириска помощь».")
+            return
         if parsed and parsed[0] == "leave":
             owner = os.environ.get("IRISKA_OWNER_ID", "").strip()
             if group and uid > 0 and str(uid) == owner and not msg.get("via_bot"):
@@ -242,7 +424,9 @@ class Bot:
         if not parsed and group:
             action = roleplay.parse_action(raw)
             if action:
-                return roleplay.play(self, msg, action)
+                if action[0] and not roleplay.enabled(self, chat):
+                    return
+                return roleplay.play(self, msg, (*action[:3], clean_note(action[3])))
         if not parsed:
             return
         text, lang = parsed
@@ -251,6 +435,8 @@ class Bot:
                 self.db.execute("INSERT OR REPLACE INTO languages VALUES(?,?)", (uid,lang))
             return self.send(chat, EN_HELP if lang == "en" else HELP)
         pref = self.db.execute("SELECT lang FROM languages WHERE uid=?", (uid,)).fetchone()
+        if text == "help" and raw.lower() == "/help" and pref:
+            lang = pref[0]
         if pref and pref[0] != lang:
             return
         en = lang == "en"
@@ -333,6 +519,8 @@ class Bot:
         else:
             try:
                 action = parse(text)
+            except AmbiguousYear:
+                return self.send(chat, "Уточните срок. Вы имели в виду час или год? Напишите «1 ч» или «365 дней».")
             except ValueError:
                 return self.send(chat, guide)
         if not action:
@@ -347,16 +535,24 @@ class Bot:
         target = src.get("from")
         if not target or src.get("sender_chat") or target["is_bot"] or src["chat"]["id"] != chat:
             return self.send(chat, "Reply to a member’s message." if en else "Ответьте на сообщение участника.")
-        status = self.member(chat, target["id"])["status"]
-        expected = {"unmute":"restricted","unban":"kicked"}.get(action[0],"member")
+        current = self.member(chat, target["id"])
+        status = current["status"]
         if action[0] == "warns":
             return self.warning_count(chat, target, en)
-        if status != expected and not (action[0] == "unwarn" and status == "restricted"):
+        present = status == "member" or (status == "restricted" and current.get("is_member") is True)
+        allowed = {"бан": status in ("member", "restricted", "left"),
+                   "kick": present, "мут": present, "unmute": status == "restricted",
+                   "unban": status == "kicked", "unwarn": status in ("member", "restricted")}
+        if not allowed.get(action[0], status == "member"):
             return self.send(chat, "Invalid member status." if en else "Статус участника не подходит для этой команды.")
         link = self.db.execute("SELECT dest, owner FROM links WHERE chat=?", (chat,)).fetchone()
         if not link or not self.valid(chat, *link):
             return self.send(chat, "The owner needs to check the log connection." if en else "Владельцу нужно проверить привязку журнала.")
-        self.moderate(msg, src, link[0], action, en)
+        if (action[0] == "бан" and not confirmed and len(action[2].split()) > 3
+                and not re.match(r"^(?:[!/]|ириска\s)", raw, re.I)):
+            return self.ask_ban(msg, target, action[2])
+        if not stale(msg):
+            self.moderate(msg, src, link[0], action, en)
 
     def warning_count(self, chat, target, en):
         count = self.db.execute("SELECT count(*) FROM warnings WHERE chat=? AND target=?",
@@ -423,6 +619,9 @@ class Bot:
             stage("нет оригинала")
             return self.send(chat, f"#{case} Forwarding failed. No action taken." if en else f"№{case} Оригинал не удалось переслать. Наказание не применено.")
         stage("оригинал", evidence=evidence)
+        if stale(msg):
+            stage("просрочено")
+            return self.send(dest, f"№{case} Срок команды истёк. Наказание не применено.")
         now = int(time.time())
         title = "⚠️ Warning" if en else "⚠️ Предупреждение"
         try:
@@ -476,13 +675,14 @@ def candidate(msg):
 
 
 class Dispatcher:
-    """One polling producer, bounded FIFO per chat, shared worker pool."""
+    """Single producer, bounded queues, FIFO per chat within each priority."""
 
     def __init__(self, path, api=telegram, workers=48, capacity=4096):
         self.db = sqlite3.connect(path, timeout=30)
         self.db.execute("PRAGMA journal_mode=WAL")
         Bot(self.db, api)
         self.db.execute("CREATE TABLE IF NOT EXISTS inbox(uid INTEGER PRIMARY KEY, body TEXT)")
+        self.next_cleanup = 0
         self.ready = queue.Queue()
         self.slots = threading.BoundedSemaphore(capacity)
         self.lock = threading.Lock()
@@ -492,30 +692,59 @@ class Dispatcher:
                         for _ in range(workers)]
         for thread in self.threads:
             thread.start()
-        for uid, body in self.db.execute("SELECT uid,body FROM inbox ORDER BY uid"):
-            self.enqueue(uid, json.loads(body))
+        saved = self.db.execute("SELECT uid,body FROM inbox ORDER BY uid").fetchall()
+        self.schedule([(uid, json.loads(body)) for uid, body in saved])
+
+    def schedule(self, batch):
+        # Preserve FIFO within each priority class, including after a restart.
+        for uid, msg in sorted(batch, key=lambda pair: bool(rp_action(pair[1]))):
+            if (stale(msg) and not msg.get("migrate_to_chat_id")) or self.db.execute(
+                    "SELECT 1 FROM failures WHERE uid=? AND attempts>=2", (uid,)).fetchone():
+                with self.db:
+                    self.db.execute("DELETE FROM inbox WHERE uid=?", (uid,))
+                continue
+            self.enqueue(uid, msg)
 
     def submit(self, updates):
         # The polling offset can advance only after the batch is durable.
         batch = []
         with self.db:
+            if time.monotonic() >= self.next_cleanup:
+                self.db.execute("DELETE FROM confirmations WHERE expires<=?", (time.time(),))
+                self.next_cleanup = time.monotonic() + BAN_TTL
             for item in updates:
                 msg = item.get("message", {})
                 query = item.get("callback_query")
-                if query and query.get("data", "").startswith("rp:"):
+                if query:
+                    data = query.get("data", "")
                     source = query.get("message") or {}
+                    if not (data.startswith("rp:") or re.fullmatch(r"ban:(yes|no):[0-9a-f]{24}", data)):
+                        continue
                     if "chat" not in source or not source.get("date"):
                         continue
                     msg = {"chat": source["chat"], "message_id": source["message_id"],
-                           "from": query["from"], "operation": query["data"][3:], "query_id": query["id"]}
-                elif "chat" not in msg or not candidate(msg):
+                           "message_thread_id": source.get("message_thread_id"),
+                           "from": query["from"], "operation": data[3:] if data.startswith("rp:") else data,
+                           "query_id": query["id"], "date": int(time.time())}
+                elif "chat" not in msg or (stale(msg) and not msg.get("migrate_to_chat_id")):
                     continue
+                elif not msg.get("migrate_to_chat_id"):
+                    raw = addressed(msg.get("text", "").strip())
+                    if not raw or not candidate(msg):
+                        continue
+                    actor = msg.get("from") or {}
+                    if actor.get("is_bot", True) or msg.get("sender_chat") or msg.get("forward_origin"):
+                        continue
+                    if not admit(self.db, msg, rp_action(msg)):
+                        continue
+                    msg = dict(msg, _admitted=True)
                 uid = item["update_id"]
+                if self.db.execute("SELECT 1 FROM failures WHERE uid=? AND attempts>=2", (uid,)).fetchone():
+                    continue
                 if self.db.execute("INSERT OR IGNORE INTO inbox VALUES(?,?)",
                                    (uid, json.dumps(msg, ensure_ascii=False))).rowcount:
                     batch.append((uid, msg))
-        for uid, msg in batch:
-            self.enqueue(uid, msg)
+        self.schedule(batch)
         self.check()
 
     def check(self):
@@ -525,12 +754,36 @@ class Dispatcher:
     def enqueue(self, uid, msg):
         while not self.slots.acquire(timeout=1):
             self.check()
-        chat = msg["chat"]["id"]
+        # Serialize migration with commands arriving under the new chat ID.
+        chat = msg.get("migrate_to_chat_id") or msg["chat"]["id"]
         with self.lock:
-            items = self.pending.setdefault(chat, deque())
-            items.append((uid, msg))
-            if len(items) == 1:
+            fresh = chat not in self.pending
+            queues = self.pending.setdefault(chat, (deque(), deque()))
+            queues[int(bool(rp_action(msg)))].append((uid, msg))
+            if fresh:
                 self.ready.put(chat)
+
+    def execute(self, bot, uid, msg):
+        db = bot.db
+        while True:
+            try:
+                bot.handle(msg, admitted=msg.get("_admitted", False))
+                return
+            except Exception as exc:
+                db.rollback()
+                # Never log message bodies, URLs, exception payloads or credentials.
+                error = type(exc).__name__
+                with db:
+                    attempts = db.execute("""INSERT INTO failures VALUES(?,1,?)
+                        ON CONFLICT(uid) DO UPDATE SET attempts=attempts+1,error=excluded.error
+                        RETURNING attempts""", (uid, error)).fetchone()[0]
+                LOG.error("Сбой команды %s, попытка %s: %s", uid, attempts, error)
+                if attempts >= 2:
+                    return
+                # Cases already started must not repeat a potentially successful sanction.
+                if db.execute("SELECT 1 FROM cases WHERE chat=? AND msg=?",
+                              (msg["chat"]["id"], msg.get("message_id"))).fetchone():
+                    return
 
     def run(self, path, api):
         db = sqlite3.connect(path, timeout=30)
@@ -541,21 +794,14 @@ class Dispatcher:
                 if chat is None:
                     return
                 with self.lock:
-                    uid, msg = self.pending[chat][0]
-                try:
-                    bot.handle(msg)
-                except Failure as exc:
-                    print("Ошибка Telegram:", exc, flush=True)
-                    try:
-                        bot.send(chat, "Telegram error. Check the log before retrying." if (command(msg.get("text","")) or ("","ru"))[1] == "en" else "Ошибка Telegram. Проверьте журнал перед повтором.")
-                    except Failure:
-                        pass
+                    normal, rp = self.pending[chat]
+                    uid, msg = (normal or rp).popleft()
+                self.execute(bot, uid, msg)
                 with db:
                     db.execute("DELETE FROM inbox WHERE uid=?", (uid,))
+                    db.execute("DELETE FROM failures WHERE uid=? AND attempts<2", (uid,))
                 with self.lock:
-                    items = self.pending[chat]
-                    items.popleft()
-                    if items:
+                    if normal or rp:
                         self.ready.put(chat)
                     else:
                         del self.pending[chat]
@@ -587,6 +833,12 @@ def main():
     workers = int(os.getenv("IRISKA_WORKERS", "48"))
     if not 1 <= workers <= 128:
         raise SystemExit("IRISKA_WORKERS: 1..128")
+    while True:
+        try:
+            os.environ["IRISKA_USERNAME"] = telegram("getMe")["username"]
+            break
+        except Failure:
+            time.sleep(5)
     pool = Dispatcher(os.getenv("IRISKA_DB", "iriska.sqlite3"), workers=workers)
     offset = 0
     try:

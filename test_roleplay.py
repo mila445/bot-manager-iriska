@@ -43,16 +43,25 @@ class Features(unittest.TestCase):
     def test_all_names(self):
         for key,(adult,_) in ACTIONS.items():
             self.assertTrue(candidate({"text":key+" @alice"}))
+            self.db.execute("DELETE FROM throttle")
+            self.calls.clear()
             self.run_text(key+" @alice")
-            self.assertEqual("🔒" in self.calls[-1][1]["text"],adult)
+            if adult:
+                self.assertFalse(self.calls)
+            else:
+                self.assertIn("@alice", self.calls[-1][1]["text"])
         self.click(self.ask())
         for key in ACTIONS:
+            self.db.execute("DELETE FROM throttle")
+            self.calls.clear()
             self.run_text(key+" @alice")
             self.assertIn("@alice",self.calls[-1][1]["text"])
 
     def test_targets(self):
         reply = {"chat":self.msg["chat"],"from":{"id":2,"first_name":"<Name>"}}
         for text, args in [("Обнять 2",{}),("Обнять",{"reply_to_message":reply})]:
+            self.db.execute("DELETE FROM throttle")
+            self.calls.clear()
             self.run_text(text+"\n<b>Привет",**args)
             result = self.calls[-1][1]["text"]
             for part in ("A&amp;B","id=2","&lt;Name&gt;","&lt;b&gt;"):
@@ -60,13 +69,15 @@ class Features(unittest.TestCase):
 
     def test_invalid(self):
         for uid in (4,99,9999999999999999):
+            self.db.execute("DELETE FROM throttle")
+            self.calls.clear()
             self.run_text("Обнять "+str(uid))
             self.assertNotIn("tg://",self.calls[-1][1]["text"])
 
     def test_controls(self):
         self.run_text("Настройки")
         self.assertIn("reply_markup",self.calls[-1][1])
-        self.run_text("Настройки", **{"from":{"id":3,"is_bot":False}})
+        self.run_text("!Настройки", **{"from":{"id":3,"is_bot":False}})
         self.assertNotIn("reply_markup",self.calls[-1][1])
         op = self.ask()
         self.click(op,3)
