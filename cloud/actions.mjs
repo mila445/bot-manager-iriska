@@ -1,3 +1,4 @@
+import {top,discount} from './top.mjs'
 import {report,decide} from './reports.mjs'
 import {clear,enforce} from './clean.mjs'
 import {wizard,welcome,greeting} from './welcome.mjs'
@@ -81,6 +82,7 @@ export async function execute(db,j){
    db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid}
+ if(cmd.cmd==='top')return top(ctx)
  if(j.report)return report(ctx)
  if(j.block)return enforce(ctx)
  if(cmd.cmd==='clean'&&chat<0)return clear(ctx)
@@ -128,6 +130,7 @@ export async function execute(db,j){
    for(let i=0;i<list.length;i+=100){
      const batch=list.slice(i,i+100)
      await call('deleteMessages',{chat_id:c,message_ids:batch})
+     if(j.hit||j.type==='mod')await discount(db,c,batch)
      const w=db.windows.get(c)||db.get('window:'+c)
      if(w?.rows){for(const x of w.rows)if(batch.includes(x.id))x.deleted=true;db.set('window:'+c,w)}
    }

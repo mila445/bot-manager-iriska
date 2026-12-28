@@ -1,3 +1,4 @@
+import {count,flushTop} from './top.mjs'
 import {register} from './reports.mjs'
 import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather} from './welcome.mjs'
@@ -208,6 +209,7 @@ export class Engine {
      return this.requestAI(action,data)
    }
    const hit=detect(m,policy,w,m.date||ts)
+   await count(this,cfg,m,cmd,hit)
    if(m.new_chat_members&&enabled(cfg,'welcome'))await gather(this,action,hit?.raid)
    const actor=hit?.raid?0:m.sender_chat?.id||uid
    if(hit){
@@ -338,6 +340,7 @@ export class Engine {
  }
  async alarm(){
    await this.run({})
+   for(const [c,x] of this.boards||[])if(x.dirty){if(x.due<=now())flushTop(this,c,x);else await this.schedule(x.due)}
    for(const [c,data] of this.media||[])if(data.dirty){
      if(data.due<=now())flushMedia(this,c)
      else await this.schedule(data.due)
