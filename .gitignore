@@ -2,3 +2,10 @@
 *.sqlite3*
 __pycache__/
 .venv/
+.dev.vars*
+.wrangler/
+node_modules/
+*.sqlite*
+*.db*
+*.sql
+result-*.json
