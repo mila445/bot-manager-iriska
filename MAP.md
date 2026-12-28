@@ -73,3 +73,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `menu.mjs`, `voice.mjs`, `menu.test.mjs` — /start, 🍬 Меню, настройки, фразы. Ключи menu, keyboard, input, open и voice. В чате flags, timers, lang.
 - `welcome.mjs`, `welcome.test.mjs` — знакомство с группой, выбор журнала, приветствие. Ключи wizard и joins, настройки welcome и lastGreeting.
 - `clean.mjs`, `clean.test.mjs` — фильтры и «Ириска очистить …». media — интервалы номеров, notice — частота замечаний.
+- `reports.mjs`, `reports.test.mjs` — жалоба ответом, решения в журнале. report — состояние карточки, reports — лимит, reportMinutes — срок мута.

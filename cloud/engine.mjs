@@ -1,3 +1,4 @@
+import {register} from './reports.mjs'
 import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
@@ -78,6 +79,7 @@ export class Engine {
        const rows=JSON.parse(v).filter(x=>x[0]>now()-172800)
        if(rows.length)this.set(k,rows);else this.del(k)
      }
+     this.exec("DELETE FROM state WHERE (k LIKE 'report:%' AND json_extract(v,'$.end')<?) OR (k LIKE 'reports:%' AND json_extract(v,'$[#-1]')<?)",now(),now()-3600)
      this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
      this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now())
    }
@@ -186,15 +188,9 @@ export class Engine {
    }
    if(cmd&&!cmd.direct&&short.includes(cmd.cmd)&&!this.limit(w,'short:'+cmd.cmd,60))return
    if(cmd&&!cmd.direct&&short.includes(cmd.cmd))save()
-   if(cmd?.cmd==='report'&&active&&linked?.from&&!linked.sender_chat&&linked.chat?.id===chat){
-     if(!this.limit(w,'report:'+uid,30))return
-     action.m={chat:m.chat,from:{id:linked.from.id},date:ts,message_id:linked.message_id,has_protected_content:linked.has_protected_content}
-     action.cmd=null;action.hit={reason:'Жалоба',action:'review'}
-     save()
-     if(!cfg.ai||parse(linked.text,this.env.BOT_USERNAME)?.adult)return this.start(action)
-     const data=context([],linked,ts,cfg)
-     action.type='mod';action.sample=data.current.text.slice(0,90)
-     return this.requestAI(action,data)
+   if(cmd?.cmd==='report'){
+     if(!cmd.arg&&active&&enabled(cfg,'reports')&&linked?.from&&!linked.sender_chat&&linked.chat?.id===chat&&register(this,action,cfg))return this.start(action)
+     return
    }
    if(cmd)return this.start(action)
    if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return

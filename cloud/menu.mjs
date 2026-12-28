@@ -105,6 +105,10 @@ export async function menu(ctx){
          }else rows.push([b(tr('Раздать ранги','Роздати ранги','Rank admins'),'ranks.admins')])
        }
      }
+     if(write&&key==='reports'){
+       if(act==='minutes'){cfg.reportMinutes=+arg;db.save(c,cfg)}
+       rows.push([5,15,30,60].map(n=>b((n===(cfg.reportMinutes||15)?'✓ ':'')+n+' min','reports.minutes.'+n)))
+     }
      if(write&&key==='language'){
        if(act==='set'){cfg.lang=arg;db.save(c,cfg)}
        rows.push(...languages.map((x,i)=>[b(x,'language.set.'+['uk','ru','en'][i])]))
