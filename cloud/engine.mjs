@@ -1,3 +1,4 @@
+import {gather} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect} from './rules.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
@@ -144,6 +145,7 @@ export class Engine {
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
    const query=m.query,cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   if(chat===uid&&m.chat_shared)return this.start({id,m,cmd:{cmd:'shared'}})
    if(chat===uid&&!m.edited&&!query&&t&&!cmd&&this.get('input:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'input'}})
    if(!m.edited&&!m.forward_origin&&chat===uid&&String(uid)===String(this.env.OWNER_ID)&&url&&/^(обновить связь|оновити зв’язок|refresh connection)$/iu.test(m.text))return this.start({id,m,url})
    if(this.env.BILLING!=='1'&&['plan','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
@@ -186,7 +188,7 @@ export class Engine {
    }
    if(cmd)return this.start(action)
    if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return
-   if(!active||(!uid&&!m.sender_chat))return
+   if(!active&&!(chat<0&&cfg.joined==='home')||(!uid&&!m.sender_chat))return
    const policy=cfg.policy||{}
    for(const field of ['rates','fresh','quiet'])for(const [k,v] of Object.entries(w[field]))
       if(ts-(Array.isArray(v)?v.at(-1):v)>300)delete w[field][k]
@@ -200,6 +202,7 @@ export class Engine {
      return this.requestAI(action,data)
    }
    const hit=detect(m,policy,w,m.date||ts)
+   if(m.new_chat_members&&enabled(cfg,'welcome'))await gather(this,action,hit?.raid)
    const actor=hit?.raid?0:m.sender_chat?.id||uid
    if(hit){
      action.hit=hit

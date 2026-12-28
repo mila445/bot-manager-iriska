@@ -1,3 +1,4 @@
+import {wizard,welcome,greeting} from './welcome.mjs'
 import {menu} from './menu.mjs'
 import {say} from './voice.mjs'
 import {creator,rank,allowed,assign,roster,rights} from './ranks.mjs'
@@ -77,11 +78,17 @@ export async function execute(db,j){
    db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid}
+ if(cmd.cmd==='home'||priv&&(m.data?.startsWith('w:')||m.chat_shared||['start','menu'].includes(cmd.cmd)&&db.get('wizard:'+actor)))return wizard(ctx)
+ if(cmd.cmd==='greet'||m.data==='welcomeRules')return welcome(ctx)
  if(priv&&(cmd.cmd==='start'||cmd.cmd==='menu'||m.data?.startsWith('m:')))return menu(ctx)
  if(priv&&cmd.cmd==='input'){
    const input=db.get('input:'+actor)
    if(!input||rank(db,input.c,actor)!==6)return
    const group=db.cfg(input.c)
+   if(input.key==='welcome'){
+     db.save(input.c,{...group,welcome:m.text.slice(0,500)});db.del('input:'+actor)
+     return send(greeting(db.cfg(input.c),m.from.first_name||'👋',tr),{parse_mode:'HTML'})
+   }
    if(input.key==='rules')return card(chat,'📋 '+m.text.slice(0,300),{actor,rules:m.text.slice(0,300),group:input.c,revision:group.revision||0},[[[tr('Сохранить','Зберегти','Save'),'save']]])
    if(input.key==='words'){
      const policy=config(group.policy||{},'trigger word | '+m.text.replaceAll('|','')+' | review')

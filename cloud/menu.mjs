@@ -76,13 +76,18 @@ export async function menu(ctx){
      body='<blockquote expandable>'+escape(act==='powers'?rights(tr):tr(...f.example))+'</blockquote>'
    }else{
      if(write&&!['language','rules','ranks','log','words'].includes(key))rows.push([b(on?tr('✅ Выключить','✅ Вимкнути','✅ Turn off'):tr('Включить','Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'success':'primary')])
-     if(write&&['rules','words'].includes(key)){
+     if(write&&['rules','words','welcome'].includes(key)){
        if(act==='input'){
          db.set('input:'+actor,{key,c,end:time+600})
          body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
        }
-       body+='\n'+escape(key==='rules'?cfg.rulesText||'—':policy.rules?.map(x=>x[1]).join(', ')||'—')
+       body+='\n'+escape(key==='welcome'?cfg.welcome||'{имя} · {чат}':key==='rules'?cfg.rulesText||'—':policy.rules?.map(x=>x[1]).join(', ')||'—')
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
+     }
+     if(write&&key==='log')rows.push([b(tr('Выбрать журнал','Обрати журнал','Choose log'),'log.pick')])
+     if(key==='log'&&act==='pick'){
+       db.set('wizard:'+actor,{c,step:2})
+       return (await import('./welcome.mjs')).wizard({...ctx,m:{...m,query:null}})
      }
      if(key==='ranks'){
        body+='\n'+escape(roster(db,c,tr)).slice(0,3000)
