@@ -1,3 +1,4 @@
+import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
 import {working} from './journal.mjs'
 import {classify} from './stickers.mjs'
 import {pair} from './fights.mjs'
@@ -97,7 +98,10 @@ export class Engine {
        if(!row)return
        const job=JSON.parse(row.body)
        if(!job.waiting)return
-       job.result=parseAI(job.waiting,x.result);delete job.waiting
+       if(job.waiting==='world'){
+         job.result=x.result;cacheWorld(this,job,x.result)
+       }else job.result=parseAI(job.waiting,x.result)
+       delete job.waiting
        this.persist(job)
        return await this.work(job)
      }
@@ -141,6 +145,9 @@ export class Engine {
      return this.start({id,m:{chat,from},cmd:{cmd:cfg.joined}})
    }
    if(q)return this.start({id,checkout:q})
+   if(u.chat_member&&['kicked','left'].includes(u.chat_member.new_chat_member.status)){
+     rememberWriter(this,u.chat_member.chat.id,u.chat_member.new_chat_member.user,true)
+   }
    if(!m?.chat)return
    if(m.query&&typeof m.data!=='string')return
    const chat=m.chat.id,uid=m.from?.id,ts=now(),t=m.text||m.caption||''
@@ -204,8 +211,11 @@ export class Engine {
      return
    }
    if(cmd)return this.start(action)
+   if(active&&m.left_chat_member)rememberWriter(this,chat,m.left_chat_member,true)
    if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return
    if(!active||(!uid&&!m.sender_chat))return
+   const named=addressed(t)&&!m.sender_chat&&!m.forward_origin&&!m.edited
+   if(!named&&!m.sender_chat&&!m.new_chat_members&&!m.edited)rememberWriter(this,chat,m.from)
    const policy=cfg.policy||{}
    for(const field of ['rates','fresh','quiet'])for(const [k,v] of Object.entries(w[field]))
       if(ts-(Array.isArray(v)?v.at(-1):v)>300)delete w[field][k]
@@ -239,9 +249,19 @@ export class Engine {
    const thread=chat+':'+(m.message_thread_id||0)
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
-   const addressed=/(?<![\p{L}\d_@])(?:ириска|іриска|іриско|iriska)(?![\p{L}\d_])/iu.test(t)
+   const ask=named&&question(t,cfg)
+   if(ask){
+     if(!this.limit(w,'ask:'+uid,5)||!this.limit(w,'ask',60,20))return
+     save()
+     action.ask=ask;action.ttl='talk';action.cmd={cmd:'ask'}
+     action.m={chat:m.chat,from:{id:uid},message_id:m.message_id,message_thread_id:m.message_thread_id,date:m.date}
+     const data=prepare(this,action)
+     if(!data)return this.start(action)
+     action.waiting='world';this.persist(action,5);await this.schedule(ts+5)
+     return {type:'world',data}
+   }
    action.pair=pair(this,m,cfg)
-   const type=action.pair?'fight':addressed&&!m.forward_origin&&cfg.ai!==null?'talk':(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
+   const type=action.pair?'fight':named?'talk':(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
@@ -372,6 +392,7 @@ export class Engine {
      if(data.due<=now())flushMedia(this,c)
      else await this.schedule(data.due)
    }
+   flushWriters(this)
    await this.cleanup()
    // Merge queued deletes synchronously before any Telegram call. The parent
    // owns all IDs across retries, including after eviction.

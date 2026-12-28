@@ -1,3 +1,4 @@
+import {world} from './ask.mjs'
 import {vision} from './stickers.mjs'
 import {setup} from "./setup.mjs"
 import {importState} from './import.mjs'
@@ -26,7 +27,7 @@ export default {
    if(!res.ok)return new Response('',{status:503})
    const task=await res.json()
    if(task?.type)ctx.waitUntil((async()=>{
-     const result=task.type==='vision'?await vision(env,task.data):await infer(env.AI,task.type,task.data)
+     const result=task.type==='world'?await world(env.AI,task.data):task.type==='vision'?await vision(env,task.data):await infer(env.AI,task.type,task.data)
      await run({finish:update.update_id,result})
    })())
    return new Response('ok')

@@ -27,7 +27,7 @@ for(let i=0;i<22000;i++){
     full&&i%200===103?await f.send('ты чмо',10+i):
     full&&i%1000===105?await f.reply('ты чмо',10+i):
     i%200===0?await f.reply('Мут 2ч флуд'):i%200===101?await f.send('https://example.invalid/'+i,10+i):
-    await f.send('запись '+i+' о погоде',10+i%30000)
+    await f.send('запись '+i+' о погоде',10+i%30000,{from:{id:10+i%30000,first_name:'Гость '+i}})
  profile.Worker++
  if(task){
    profile.AI++

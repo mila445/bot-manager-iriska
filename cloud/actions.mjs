@@ -1,3 +1,4 @@
+import {respond,rememberWriter} from './ask.mjs'
 import {callStaff,decide} from './calls.mjs'
 import {working,logRoom,journal,entry} from './journal.mjs'
 import {posts} from './posts.mjs'
@@ -91,7 +92,8 @@ export async function execute(db,j){
    db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
- const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review}
+ const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.ask)return respond(ctx)
  if(priv&&(j.draft||cmd.cmd==='draft'||m.data?.startsWith('p:')))return posts(ctx)
  if(j.vision||cmd.cmd==='stickerRule')return sticker(ctx)
  if(j.sanction)return sanction(ctx)
@@ -208,7 +210,7 @@ export async function execute(db,j){
      await call('restrictChatMember',{...p,permissions,until_date:allowed?0:j.until})
    }else if(op==='ban'){
      if(channel)await call('banChatSenderChat',{chat_id:c,sender_chat_id:target})
-     else await call('banChatMember',p)
+     else{await call('banChatMember',p);rememberWriter(db,c,{id:target},true)}
    }else if(op==='kick'||op==='unban')await call('unbanChatMember',{...p,only_if_banned:op==='unban'})
    else if(op==='warn'||op==='unwarn'){
      const list=db.get(wk,[])

@@ -1,3 +1,4 @@
+import {world} from './ask.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {Engine} from './engine.mjs'
 export function fixture(){
@@ -33,7 +34,11 @@ export function fixture(){
  f.restart()
  f.e.save(-1001,{owner:1,dest:-1002});f.e.set('dest:-1002',-1001)
  f.msg=(text='',id=1,extra={})=>({message_id:++f.id,chat:{id:f.chat,type:f.chat<0?'supergroup':'private'},from:{id,is_bot:false},date:Math.floor(Date.now()/1000),text,...extra})
- f.run=u=>f.e.run({update:u})
+ f.run=async u=>{
+   const task=await f.e.run({update:u})
+   if(task?.type==='world')return f.e.run({finish:u.update_id,result:await world(env.AI,task.data)})
+   return task
+ }
  f.send=(...args)=>{const m=f.msg(...args);return f.run({message:m,update_id:m.message_id})}
  f.reply=(text,id=1,extra={})=>f.send(text,id,{reply_to_message:f.msg('original',2),...extra})
  f.cb=(data,actor=1,chat=f.chat,mid=1)=>f.run({update_id:++f.id,callback_query:{from:{id:actor},id:'q',data,message:f.msg('',actor,{chat:{id:chat,type:chat<0?'supergroup':'private'},message_id:mid})}})
