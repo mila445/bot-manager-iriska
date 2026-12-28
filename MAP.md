@@ -1,0 +1,65 @@
+# Карта кода Ириски
+
+## Путь сообщения
+
+```
+Телеграм → worker.mjs → engine.accept → rules.parse / rules.detect
+                              ├─ команда или нарушение → actions.execute → Телеграм
+                              └─ подозрительное → ai.infer (в Worker) → engine.run(finish) → карточка админам
+Не успело или 429 → таблица jobs → alarm → то же действие продолжается
+```
+
+## Где что лежит, папка `cloud/`
+
+| Файл | За что отвечает | Что искать |
+|---|---|---|
+| `worker.mjs` | Вход: вебхук, проверка секрета, запуск ИИ | `fetch`, класс `Iriska` |
+| `engine.mjs` | Мозг: лимиты, окна, очередь, решение, куда идёт сообщение | `accept`, `gate` (темп отправки), `limit`, `requestAI`, `work`, `alarm`, `notify` |
+| `rules.mjs` | Разбор текста без сети | `parse` (команды), `duration` (сроки), `config` (настройки защиты), `trigger` (слова), `detect` (спам, флуд, рейд) |
+| `actions.mjs` | Все действия в Телеграме | `api`, `execute`, `moderate` (наказания), `review` (карточка), `card`, `remove` |
+| `ai.mjs` | ИИ | `suspect` (что отправлять), `system` (задание модели), `context` и `redact` (скрыть имена), `reserve` (бюджет), `parseAI`, `proposed` («замуть его на час») |
+| `catalog.mjs` | Слова и тексты | `words`, `rp`, `local`, `labels`, `helpText`, `units`, `langs`, `keys` |
+| `payment.mjs` | Подписка Stars, сейчас выключена | `payment` |
+| `setup.mjs` | Страница первого подключения `/setup` | `setup` |
+| `import.mjs`, `migrate.py` | Перенос старой базы | |
+| `harness.mjs` | Поддельный Телеграм для тестов | `fixture`: `send`, `reply`, `card`, `alarm`, `calls` |
+| `accept.test.mjs` | Приёмка в рабочем темпе, `pace=true` | сюда – случаи из жизни |
+| `modern.test.mjs`, `legacy.test.mjs` | Тесты новых и старых функций | |
+| `load.mjs` | День на 22 000 сообщений и расход лимитов | |
+| `benchmark.mjs` | 200 примеров для сравнения моделей | |
+
+## Хочу изменить…
+
+| Что | Куда идти |
+|---|---|
+| Слово команды | `catalog.words`, начало `rules.mjs` |
+| Текст помощи | `catalog.helpText` |
+| Что ИИ считает нарушением | `ai.system.mod` |
+| Что вообще доходит до ИИ | `ai.suspect`, условие `type` в `engine.accept` |
+| Характер Ириски в разговоре | `ai.system.talk` |
+| Как часто отвечает | `limit(...)` в `engine.accept` |
+| Кнопки на карточке | `review` и обработка `c:` в `actions.mjs` |
+| Похожие буквы, обход фильтра | `letters`, `skeleton`, `trigger` в `rules.mjs` |
+| Бюджет ИИ | `ai.reserve` |
+
+## Что хранится
+
+Таблица `state`, ключи:
+
+| Ключ | Что внутри |
+|---|---|
+| `chat:ID` | настройки чата: `owner`, `dest` (журнал), `policy` (защита), `ai`, `rulesText`, `adult`, `feedback`, `free`, `trial`, `end` |
+| `dest:ID` | какой чат привязан к этому журналу |
+| `warn:ЧАТ:ЧЕЛОВЕК` | варны |
+| `window:ID` | недавние сообщения без текста: только отпечатки для антиспама |
+| `card:…` | живые кнопки карточек |
+| `lang:ID`, `sticker:…`, `sent:ID` | язык, стикеры РП, темп отправки |
+| `invoice:…` | счета |
+| `check:…` | действие с неясным итогом, проверить вручную |
+| `day` | расход лимитов за сутки |
+
+Таблицы: `jobs` – незаконченные действия, `done` – обработанные `update_id`, `receipts` – платежи.
+
+## Сервер
+
+Cloudflare Worker `bot-manager-iriska`, собирается из ветки `feature/iriska-cloudflare`. Автовыкладка выключена: код в ветке ещё не значит, что он на сервере. Секреты лежат только в Cloudflare: `BOT_TOKEN`, `BOT_ID`, `BOT_USERNAME`, `OWNER_ID`, `WEBHOOK_SECRET`.
