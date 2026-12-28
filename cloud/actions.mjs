@@ -93,7 +93,8 @@ export async function execute(db,j){
      if(!eligible.length||db.cfg(c).dest!==dest)return
      j.evidence??=eligible.map(x=>x.id).sort((a,b)=>a-b)
      const kept=await call('forwardMessages',{chat_id:dest,from_chat_id:c,message_ids:j.evidence})
-     if(kept.length!==j.evidence.length)throw {permanent:true,code:400}
+     // Телеграм молча пропускает уже удалённые сообщения: это не сбой, чистим остальное.
+     if(!kept.length)return
      if(db.cfg(c).dest!==dest)return
      j.deleted=eligible.filter(x=>j.evidence.includes(x.id))
      if(!j.deleted.length)return

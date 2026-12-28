@@ -75,6 +75,14 @@ check('200 спамеров: удалены все, меньше минуты, �
  assert.ok(ids.every(x=>kept.has(x)))
 })
 
+check('админ уже удалил часть налёта: остальное всё равно удаляется',casino,async f=>{
+ const ids=[],gone=[5,17]
+ f.handle=(method,p)=>method==='forwardMessages'?{ok:true,result:p.message_ids.filter(x=>!gone.includes(x)).map(message_id=>({message_id}))}:undefined
+ for(let i=0;i<40;i++){await f.send('казино',100+i);ids.push(f.id)}
+ await drain(f)
+ assert.ok(ids.filter(x=>!gone.includes(x)).every(x=>removed(f).has(x)))
+})
+
 // TASKS.md, задача 3.
 check('обычная фраза владельца не меняет правила и ИИ',{ai:'review',rulesText:'Не рекламировать'},async f=>{
  for(const s of ['правила чата кто читал','ии выкл','ии нас всех заменит']){await f.send(s,1);await drain(f)}
