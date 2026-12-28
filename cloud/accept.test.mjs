@@ -126,3 +126,12 @@ test('стикер: ответ «Safe for…» это safe, непонятный
  for(const [say,want] of [['safe for','safe'],['Safe.','safe'],['porn','porn'],['I am not sure','review'],['','review']])
    assert.equal(await vision({BOT_TOKEN:'x',AI:{run:async()=>({response:say})}},{file:'f'},net),want,say)
 })
+
+check('Ириска говорит, только когда её зовут по имени',{ai:'review'},async f=>{
+ f.env.AI={}
+ const hers={reply_to_message:{message_id:900,chat:{id:f.chat},from:{id:99,is_bot:true},text:'🎖 Ранги'}}
+ for(const s of ['эх','ого круто','а почему так?','спасибо'])assert.equal((await f.send(s,7,hers))?.type,undefined,s)
+ let who=20
+ for(const s of ['Ириска, как дела?','как дела, Ириска?','скажи ириска что там','Іриска, привіт']){assert.equal((await f.send(s,who++))?.type,'talk',s);clock+=61000}
+ for(const s of ['ирисками угостили','@iriska_bot2 привет','привет всем'])assert.notEqual((await f.send(s,who++))?.type,'talk',s)
+})

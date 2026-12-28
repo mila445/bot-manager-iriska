@@ -233,7 +233,8 @@ export class Engine {
    if(m.edited)return
    const thread=chat+':'+(m.message_thread_id||0)
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
-   const addressed=/^(ириска|іриска|iriska),\s*.+/iu.test(t)||linked?.from?.is_bot&&String(linked.from.id)===String(this.env.BOT_ID)
+   // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
+   const addressed=/(?<![\p{L}\d_@])(?:ириска|іриска|іриско|iriska)(?![\p{L}\d_])/iu.test(t)
    action.pair=pair(this,m,cfg)
    const type=action.pair?'fight':addressed&&!m.forward_origin&&cfg.ai!==null?'talk':(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
