@@ -69,3 +69,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 
 - `features.mjs` — список функций, таймеров и событий. `cleanup` — общая очередь удаления. «Обновить связь» в личке создателя.
 - `live.mjs` — стенд с ограничениями скорости. `foundation.test.mjs` — очередь и события.
+- `ranks.mjs`, `ranks.test.mjs` — повысить, понизить, снять ранг, ранги, покинуть пост, восстановить владельца. В настройках чата ranks, migrated, resigned и joined.

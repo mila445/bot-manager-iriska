@@ -1,3 +1,4 @@
+import {rankCommand} from './ranks.mjs'
 import {words,langs,rp,units,keys} from './catalog.mjs'
 export const norm=s=>String(s??'').normalize('NFKC').toLowerCase().replaceAll('ё','е').trim().replace(/\s+/gu,' ')
 const dict=new Map()
@@ -29,6 +30,8 @@ export function parse(text='',bot=''){
  const prefix=/^(?:[!/]\s*|(?:ириска|іриска|iriska),?\s+)/iu
  const direct=prefix.test(line),body=line.replace(prefix,'').trim().replace(/\s+/g,' ')
  const name=norm(body).replace(/\?$/,'')
+ const special=rankCommand(name)
+ if(special)return {...special,direct}
  const alias=name.replace(/\s+(?:@\w{1,32}|[1-9]\d{0,15})$/,'')
  if(Object.hasOwn(rp,alias)){
    const note=lines.join('\n').trim().slice(0,500)

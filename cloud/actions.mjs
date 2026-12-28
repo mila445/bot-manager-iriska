@@ -1,3 +1,4 @@
+import {creator,rank,allowed,assign,roster,rights} from './ranks.mjs'
 import {updates} from './features.mjs'
 import {duration,mods,config,trigger,norm,key} from './rules.mjs'
 import {rp,labels,local,helpText} from './catalog.mjs'
@@ -73,6 +74,26 @@ export async function execute(db,j){
    const r=await send(text,keyboard(...rows),c)
    db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
+ const level=rank(db,chat,actor,cfg)
+ if(cmd.cmd==='away'){
+   j.ttl='keep'
+   try{await send(tr('Помогите, меня украли! Я домой!','Рятуйте, мене викрали! Я додому!','Help, I’ve been kidnapped! Going home!'))}catch(e){if(!e.permanent)throw e}
+   return call('leaveChat',{chat_id:chat})
+ }
+ if(chat<0){
+   if(cmd.cmd==='assign'){
+     const target=cmd.target||m.reply_to_message?.from?.id
+     if(!target||m.reply_to_message?.from?.is_bot||m.reply_to_message?.sender_chat||cmd.down!==(cmd.n<rank(db,chat,target)))return
+     const a=await member(chat,target)
+     if(!present(a)&&!['administrator','creator'].includes(a.status)||a.user?.is_bot)return
+     if(assign(db,chat,actor,target,cmd.n,j.name||a.user?.first_name))return send('🎖 '+target+' → '+cmd.n)
+     return
+   }
+   if(cmd.cmd==='ranks')return send(roster(db,chat,tr).slice(0,4096),keyboard([button(tr('Что даёт ранг','Права рангу','Rank powers'),'powers')]))
+   if(m.data==='powers')return ack(rights(tr))
+   if(cmd.cmd==='resign'&&level)return card(chat,tr('Покинуть пост?','Залишити пост?','Resign?'),{actor,resign:true},[[[tr('Уйти','Піти','Resign'),'resign'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
+   if(cmd.cmd==='restore'&&creator(db,actor)){db.save(chat,{...cfg,resigned:false});return send('🎖 6')}
+ }
  const forward=(c,d,id)=>call('forwardMessage',{chat_id:d,from_chat_id:c,message_id:id})
  async function remove(c,ids){
    const list=[...new Set(ids.filter(safe))]
@@ -89,7 +110,7 @@ export async function execute(db,j){
    const op=task.op
    if(!dest||!safe(target)&&!channel||channel&&target>=0)return
    if(env.BILLING==='1'&&env.SUPPORT&&!policy.free&&Math.max(policy.trial||0,policy.end||0)<=now())return
-   if(by&&!admin(await member(c,by),op==='delete'?'can_delete_messages':'can_restrict_members'))return
+   if(by&&!await allowed(db,member,c,by,op,target))return
    if(j.batch){
      if(!await valid(c,dest,policy.owner))return
      // После удаления повторяем только отчёт. До удаления проверяем права заново.
@@ -115,7 +136,8 @@ export async function execute(db,j){
      if(!['delete','ban'].includes(op)||target===c||(await call('getChat',{chat_id:c})).linked_chat_id===target)return
    }else if(!j.applied){
      const a=await member(c,target)
-     if(a.user?.is_bot||['creator','administrator'].includes(a.status))return
+     if(a.user?.is_bot)return
+     if(['creator','administrator'].includes(a.status))return by?send(tr('Не могу наказать админа Telegram','Не можу покарати адміна Telegram','I can’t punish a Telegram admin')):undefined
      if(op==='ban'?!['member','restricted','left'].includes(a.status):
         op==='unban'?a.status!=='kicked':op==='unmute'?a.status!=='restricted':
         op!=='warns'&&!present(a))return
@@ -232,7 +254,7 @@ export async function execute(db,j){
    Object.assign(cmd,proposal,{natural:true})
  }
  if(mods.includes(cmd.cmd)){
-   if(chat>=0||!admin(await member(chat,actor)))return
+   if(chat>=0||!await allowed(db,member,chat,actor,cmd.cmd))return
    const reply=m.reply_to_message
    if(reply&&(reply.sender_chat||reply.chat?.id!==chat||reply.from?.is_bot))return
    let rest=cmd.arg||'',target=reply?.from?.id
@@ -259,21 +281,30 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(item.resign){
+     db.del(k)
+     if(op==='resign'&&level){
+       if(creator(db,actor))cfg.resigned=true
+       else cfg.ranks[actor].n=0
+       db.save(chat,cfg)
+     }
+     return ack('✓')
+   }
    if(item.rules){
-     if(!await owner()||!db.get(k))return ack('⛔')
+     if(level!==6||!db.get(k))return ack('⛔')
      const current=db.cfg(chat)
-     if(current.owner!==actor||!current.dest||item.revision!==(current.revision||0))return ack('⛔')
+     if(!current.dest||item.revision!==(current.revision||0))return ack('⛔')
      db.del(k)
      if(op==='save')db.save(chat,{...current,rulesText:item.rules})
      await ack('✓')
      return call('editMessageText',{chat_id:chat,message_id:mid,text:'📋 '+(op==='save'?item.rules:current.rulesText||'—')})
    }
    const task=item.task,c=task.c
-   if(!admin(await member(c,actor),op==='delete'?'can_delete_messages':'can_restrict_members'))return ack('Недостаточно прав.')
+   if(!await allowed(db,member,c,actor,op==='yes'?task.op:op,task.target))return ack('Недостаточно прав.')
    const settings=db.cfg(c)
    if(task.revision!==undefined&&task.revision!==(settings.revision||0))return ack('Проверьте журнал.')
    if(settings.policy?.except?.includes(task.target)&&!task.manual)return ack('Исключение')
-   if(task.channel&&['ask','yes'].includes(op)&&!admin(await member(c,actor),'can_delete_messages'))return ack('Недостаточно прав.')
+   if(task.channel&&['ask','yes'].includes(op)&&!await allowed(db,member,c,actor,'delete',task.target))return ack('Недостаточно прав.')
    if(!settings.dest||!item.actor&&((settings.policy?.room||settings.dest)!==chat||!await valid(c,chat,settings.owner)))return ack('Проверьте журнал.')
    const live=db.get(k)
    if(!live||live.claim&&live.claim!==j.id)return ack('Недоступно')
@@ -364,14 +395,14 @@ export async function execute(db,j){
    return send(name+' · отправьте стикер в течение 5 минут.',keyboard([button('Удалить','st:del:'+names.indexOf(name)),button('Назад','st:menu')]))
  }
  if(['grant','plan','terms','cancelplan','paysupport'].includes(cmd.cmd))return payment(db,j,call,{send,owner,developer,priv,tr})
- if(cmd.cmd==='leave'&&chat<0&&String(actor)===String(env.OWNER_ID)&&!m.via_bot){
+ if(cmd.cmd==='leave'&&chat<0&&level===6&&String(actor)===String(env.OWNER_ID)&&!m.via_bot){
    await call('leaveChat',{chat_id:chat})
    cfg.adult=false;delete cfg.adultRequest;db.save(chat,cfg)
    return
  }
  if(chat>=0)return
  if(!['id','link','unlink','ai','rules','guard'].includes(cmd.cmd)&&!m.data?.startsWith('policy:'))return
- if(!await owner())return m.query?ack('Только владелец'):undefined
+ if(level!==6||['link','unlink','id'].includes(cmd.cmd)&&!creator(db,actor))return m.query?ack('Только владелец'):undefined
  if(cmd.cmd==='id')return send(tr('Номер группы','Номер групи','Group ID')+' · '+chat)
  if(cmd.cmd==='unlink'){
    cfg.revision=(cfg.revision||0)+1
@@ -394,7 +425,7 @@ export async function execute(db,j){
    await send('🍬 '+chat,{},dest)
    return send(tr('Журнал подключён.','Журнал підключено.','Log connected.'))
  }
- if(!cfg.dest||cfg.owner!==actor)return send(tr('Подключите журнал','Підключіть журнал','Connect the log first'))
+ if(!cfg.dest)return send(tr('Подключите журнал','Підключіть журнал','Connect the log first'))
  if(cmd.cmd==='rules'){
    if(!arg)return send('📋 '+(cfg.rulesText||'—'))
    const rules=arg.slice(0,300)

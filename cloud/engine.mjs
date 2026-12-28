@@ -114,6 +114,17 @@ export class Engine {
  async accept(u,url){
    const id=u.update_id,m=message(u),q=u.pre_checkout_query
    if(this.exec('SELECT id FROM done WHERE id=? UNION ALL SELECT id FROM jobs WHERE id=?',id,id).length)return
+   if(u.my_chat_member){
+     const {chat,from,old_chat_member:old,new_chat_member:next}=u.my_chat_member
+     if(chat.id>=0||!['group','supergroup'].includes(chat.type))return
+     const cfg=this.cfg(chat.id)
+     if(cfg.dest||this.get('dest:'+chat.id))return
+     if(['left','kicked'].includes(next.status)){delete cfg.joined;this.save(chat.id,cfg);return}
+     if(cfg.joined||!['left','kicked'].includes(old.status)||!['member','administrator'].includes(next.status))return
+     cfg.joined=String(from.id)===String(this.env.OWNER_ID)?'home':'away'
+     cfg.title=chat.title;this.save(chat.id,cfg)
+     return this.start({id,m:{chat,from},cmd:{cmd:cfg.joined}})
+   }
    if(q)return this.start({id,checkout:q})
    if(!m?.chat)return
    if(m.query&&typeof m.data!=='string')return
@@ -239,6 +250,7 @@ export class Engine {
  }
  async start(j){
    if(j.m?.reply_to_message){
+     if(j.cmd?.cmd==='assign')j.name=j.m.reply_to_message.from?.first_name
      const r=j.m.reply_to_message
      j.m={...j.m,reply_to_message:{chat:{id:r.chat?.id},message_id:r.message_id,
        from:r.from&&{id:r.from.id,is_bot:!!r.from.is_bot},sender_chat:r.sender_chat&&{id:r.sender_chat.id}}}
