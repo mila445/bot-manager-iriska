@@ -1,3 +1,4 @@
+import {parts,show,updateBook} from './rulebook.mjs'
 import {life} from './life.mjs'
 import {inactive,eligible} from './inactive.mjs'
 import {threshold} from './access.mjs'
@@ -41,7 +42,7 @@ function api(db,j){
    const read=method.startsWith('get'),kind=params.chat_id+':'+method
    const slot=read?'':kind+':'+(indexes[kind]=(indexes[kind]||0)+1)
    if(slot&&Object.hasOwn(j.calls,slot))return j.calls[slot]
-   if(['sendMessage','forwardMessage','forwardMessages','sendSticker','sendPhoto','sendVideo'].includes(method))db.gate(params.chat_id)
+   if(['sendMessage','forwardMessage','forwardMessages','sendSticker','sendPhoto','sendVideo','sendMediaGroup'].includes(method))db.gate(params.chat_id)
    if(!read){j.inFlight=method;db.persist(j)}
    let r=await db.tg(method,params)
    if(!r.ok&&r.error_code===400){
@@ -111,6 +112,7 @@ export async function execute(db,j){
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
  if(chat<0&&!j.applied&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
+ if(chat<0&&(cmd.book||j.album))return updateBook(ctx)
  if(j.lifeReply)return send(j.lifeReply,{parse_mode:'HTML'})
  if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
@@ -129,7 +131,7 @@ export async function execute(db,j){
    return top(ctx)
  }
  if(cmd.cmd==='showRules'){
-   if(enabled(cfg,'rules')&&cfg.rulesText)return send('📋 '+cfg.rulesText)
+   if(enabled(cfg,'rules')&&parts(cfg).length)return show(ctx)
    return hint(ctx,tr('Правил пока нет.','Правил поки немає.','No rules yet.'))
  }
  if(j.report)return report(ctx)
@@ -342,6 +344,7 @@ export async function execute(db,j){
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
    if(!enabled(db.cfg(item.task?.c||chat),item.section))return ack('⏳')
+   if(item.eraseBook)return updateBook(ctx,item,op,k)
    if(item.life)return life(ctx,item,op,k)
    if(item.inactive)return inactive(ctx,item,op,k)
    if(item.promotion){
@@ -369,7 +372,7 @@ export async function execute(db,j){
      const current=db.cfg(group)
      if(!working(current)||item.revision!==(current.revision||0))return ack('⛔')
      db.del(k)
-     if(op==='save')db.save(group,{...current,rulesText:item.rules})
+     if(op==='save')db.save(group,{...current,rulebook:undefined,bookVersion:j.id,rulesText:item.rules})
      if(item.group)db.del('input:'+actor)
      await ack('✓')
      return call('editMessageText',{chat_id:chat,message_id:mid,text:'📋 '+(op==='save'?item.rules:current.rulesText||'—')})
@@ -486,7 +489,7 @@ export async function execute(db,j){
    if(db.get('dest:'+chat)||db.cfg(dest).dest||db.get('dest:'+dest,chat)!==chat)return send('⚠️ '+tr('Группа занята','Група зайнята','Already linked'))
    if(cfg.dest&&cfg.dest!==dest)db.del('dest:'+cfg.dest)
    if(cfg.owner&&cfg.owner!==actor){
-     delete cfg.policy;delete cfg.rulesText;delete cfg.feedback;delete cfg.ai
+     delete cfg.policy;delete cfg.rulesText;delete cfg.rulebook;delete cfg.feedback;delete cfg.ai
      cfg.adult=false;delete cfg.adultRequest
    }
    if(env.BILLING==='1')cfg.trial??=now()+172800
@@ -497,7 +500,7 @@ export async function execute(db,j){
  }
  if(!working(cfg))return
  if(cmd.cmd==='rules'){
-   if(!arg)return send('📋 '+(cfg.rulesText||'—'))
+   if(!arg)return parts(cfg).length?show(ctx):send('📋 —')
    const rules=arg.slice(0,300)
    return card(chat,'📋 '+rules,{rules,actor,revision:cfg.revision||0},
      [[[tr('Сохранить','Зберегти','Save'),'save'],[tr('Отмена','Скасувати','Cancel'),'skip']]])

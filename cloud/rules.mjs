@@ -1,3 +1,4 @@
+import {bookCommand} from './rulebook.mjs'
 import {lifeCommand} from './life.mjs'
 import {inactiveCommand} from './inactive.mjs'
 import {cleanCommand} from './clean.mjs'
@@ -32,6 +33,7 @@ export function duration(raw){
  return seconds>=60&&seconds<=31536000?{seconds,reason:parts.join(' ')}:{}
 }
 export function parse(text='',bot=''){
+ if(/^[+-]/.test(text)){const book=bookCommand(text);if(book)return book}
  let [line,...lines]=text.trim().split('\n')
  const at=line.match(/^\/([\p{L}_]+)@(\w+)(?=\s|$)/u)
  if(at&&norm(at[2])!==norm(bot))return {cmd:'ignore'}

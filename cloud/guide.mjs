@@ -212,7 +212,7 @@ const usage={
  rep:'thanks|Спасибо;+|Дякую;+|Thanks;+',pairs:'marry|Брак;Развод|Шлюб;Розлучення|Marry;Divorce',
  top:'top|Топ дня;Топ недели|Топ дня;Топ тижня|Daily top;Weekly top',rp:'play|Обнять;РП|Обійняти;РП|Hug;RP',
  adult:'rp|РП стоп|РП стоп|RP stop',draw:'draw|Розыгрыш 2 часа 1 Книга|Розіграш 2 години 1 Книга|Giveaway 2 hours 1 Book',
- rules:'showRules|Правила|Правила|Rules',notes:'writeNote|+заметка торг\nБез спама;Заметки|+нотатка торг\nБез спаму;Нотатки|+note Trade\nNo spam;Notes',
+ rules:'showRules|Правила;+правила\nБез спама;+правила ещё\nБез рекламы;-правила|Правила;+правила\nБез спаму;-правила|Rules;+rules\nNo spam;-rules',notes:'writeNote|+заметка торг\nБез спама;Заметки|+нотатка торг\nБез спаму;Нотатки|+note Trade\nNo spam;Notes',
  clean:'clean|Ириска очистить медиа|Іриска очистити медіа|Iriska clear media',
  inactive:'inactive|Ириска неактив 30 дней|Іриска неактив 30 днів|Iriska inactive 30 days'
 }

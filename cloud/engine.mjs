@@ -1,3 +1,4 @@
+import {collect} from './rulebook.mjs'
 import {permitted} from './features.mjs'
 import {rank} from './ranks.mjs'
 import {initPeople,joined} from './activity.mjs'
@@ -189,15 +190,16 @@ export class Engine {
      checkpoint(this,chat,w)
      this.set('window:'+chat,w)
    }
-   if(chat<0&&!m.query&&working(cfg)){
+   const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
+   const writing=chat<0&&!m.query&&!m.edited&&!m.forward_origin&&!m.sender_chat&&working(cfg)&&rank(this,chat,uid,cfg)===6
+   if(chat<0&&!m.query&&working(cfg)&&!(writing&&parsed?.book)){
      const block=blocked(m,cfg)
      if(block&&!minor(t))return this.start({id,m,block})
      if(enabled(cfg,'clean'))await remember(this,m)
    }
-   const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
    const query=m.query
-   let cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   let cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&(m.text||m.photo&&parsed?.book)&&parsed
    if(chat===uid&&String(uid)===String(this.env.OWNER_ID)&&!m.edited&&!query&&!m.forward_origin&&
       !['menu','start'].includes(cmd?.cmd)&&this.get('iconInput')?.end>ts)return this.start({id,m,cmd:{cmd:'iconInput'}})
    if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'draft'}})
@@ -220,6 +222,7 @@ export class Engine {
      return this.start({id,m,cmd:{cmd:'callback'}})
    }
    if(!plan&&!['plan','link','id','unlink','help','settings','language','locale','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
+   if(writing&&m.media_group_id&&m.photo&&(!m.caption||parsed?.book))return collect(this,id,m,parsed)
    if(cmd?.cmd==='ignore')return
    if(m.sticker&&chat>0&&String(uid)===String(this.env.OWNER_ID)&&!m.forward_origin)return this.start({id,m})
    if(cmd?.cmd==='grant'&&String(uid)!==String(this.env.OWNER_ID))return

@@ -13,7 +13,7 @@ export function enabled(cfg,key){
  if(key==='log')return !!cfg.dest
  if(key==='words')return !!cfg.policy?.rules?.length
  if(['spam','flood','raid'].includes(key))return !!cfg.policy?.[key]
- return cfg.flags?.[key]??features.find(f=>f.key===key)?.on??defaults.includes(key)
+ return cfg.flags?.[key]??(defaults.includes(key)||!!features.find(f=>f.key===key)?.on)
 }
 const sections={rp:'rp',play:'rp',report:'reports',me:'profile',clean:'clean',inactive:'inactive',prune:'inactive',
  stickerRule:'stickers',ask:'ask',greet:'welcome'}

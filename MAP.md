@@ -94,3 +94,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 `cloud/roleplay.mjs` – все тексты РП, обычные и 18+. Меняешь шутку – только там. Имена в именительном падеже, пол не угадывать.
 - `guide.mjs`, `guide.test.mjs` — единое меню, описания, примеры и проверка переходов. selected:человек запоминает выбранную группу.
 - `features.mjs`, `gates.test.mjs` — enabled проверяет раздел, permitted — команду и порог, source — источник отложенной задачи или карточки.
+- `rulebook.mjs`, `book-extra.test.mjs` — +правила, +правила ещё, -правила. chat.rulebook хранит части, chat.rulesText текст для ИИ, bookVersion защищает удаление. album:чат:автор:альбом собирается три секунды.

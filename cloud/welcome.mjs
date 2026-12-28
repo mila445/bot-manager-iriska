@@ -1,3 +1,5 @@
+import {parts,show} from './rulebook.mjs'
+import {permitted} from './features.mjs'
 import {settings} from './warnings.mjs'
 import {features,enabled} from './features.mjs'
 import {creator,rank} from './ranks.mjs'
@@ -17,7 +19,8 @@ export async function gather(db,action,raid){
    await db.schedule(now+10)
  }
 }
-export async function welcome({db,j,chat,send,tr,call,cmd,ack,m}){
+export async function welcome(ctx){
+ const {db,j,chat,send,tr,call,cmd,ack,m}=ctx
  const k='joins:'+chat,cfg=db.cfg(chat),group=db.get(k)
  if(cmd.cmd==='greet'){
    if(group?.id!==j.id||!enabled(cfg,'welcome'))return
@@ -25,13 +28,13 @@ export async function welcome({db,j,chat,send,tr,call,cmd,ack,m}){
    if(cfg.lastGreeting){
      try{await call('deleteMessages',{chat_id:chat,message_ids:[cfg.lastGreeting]})}catch(e){if(!e.permanent)throw e}
    }
-   const result=await send(greeting(cfg,Object.values(group.names).join(', '),tr),cfg.rulesText?{parse_mode:'HTML',
+   const result=await send(greeting(cfg,Object.values(group.names).join(', '),tr),enabled(cfg,'rules')&&parts(cfg).length?{parse_mode:'HTML',
      reply_markup:{inline_keyboard:[[{text:tr('Правила','Правила','Rules'),callback_data:'welcomeRules'}]]}}:{parse_mode:'HTML'})
    db.save(chat,{...db.cfg(chat),lastGreeting:result.message_id})
    db.del(k)
  }else if(m.data==='welcomeRules'&&cfg.lastGreeting===m.message_id){
    await ack('✓')
-   await call('editMessageText',{chat_id:chat,message_id:m.message_id,text:cfg.rulesText||'—'})
+   if(enabled(cfg,'rules')&&enabled(cfg,'welcome')&&permitted(db,chat,ctx.actor,{cmd:'showRules'}))return show(ctx)
  }
 }
 export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,valid,tr}){
