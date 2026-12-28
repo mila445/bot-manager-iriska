@@ -55,7 +55,7 @@ check('no_accidental_action',async f=>{await f.send('Бан спам');await f.r
 check('non_commands',()=>{for(const t of ['Привет','Кто админ сейчас','Стикеры красивые','Подписка на газету','Триггер событий','Защита от дождя'])assert.ok(!parse(t))})
 check('normal_punctuation',()=>assert.equal(parse('Кто я?').cmd,'me'))
 check('cooldown',async f=>{for(const t of ['Помощь','Помощь','!Помощь','/помощь','Ириска помощь'])await f.send(t);count(f,'sendMessage',4)})
-check('shared_throttle replaced by independent throttles',async f=>{for(const t of ['Помощь','Кто я','Подписка','РП','Язык','Кто админ']){await f.send(t);await f.send(t,2)}count(f,'sendMessage',6)})
+check('shared_throttle replaced by independent throttles',async f=>{for(const t of ['Помощь','Кто я','Подписка','РП','Язык','Кто админ']){await f.send(t);await f.send(t,2)}count(f,'sendMessage',5);await f.send('!Подписка');count(f,'sendMessage',5)})
 check('chatty_words',async f=>{for(const t of ['Подписка на новости','Стикеры тут','Защита группа людей','Триггер этого события'])await f.send(t);count(f,'sendMessage',0)})
 check('all_names',()=>{for(const [alias,[adult,line]] of Object.entries(rp)){const a=parse(alias+' @bob');assert.equal(a?.phrase,line,alias);assert.equal(a.adult,adult)}})
 check('note',()=>{for(const t of ['t.me/abc','example.com','@xxx','https://x','тест.укр'])assert.equal(parse('Обнять @bob\n'+t).note,'')})

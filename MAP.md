@@ -64,3 +64,8 @@
 ## Сервер
 
 Cloudflare Worker `bot-manager-iriska`, собирается из ветки `feature/iriska-cloudflare`. Автовыкладка выключена: код в ветке ещё не значит, что он на сервере. Секреты лежат только в Cloudflare: `BOT_TOKEN`, `BOT_ID`, `BOT_USERNAME`, `OWNER_ID`, `WEBHOOK_SECRET`.
+
+## Версия 0.6
+
+- `features.mjs` — список функций, таймеров и событий. `cleanup` — общая очередь удаления. «Обновить связь» в личке создателя.
+- `live.mjs` — стенд с ограничениями скорости. `foundation.test.mjs` — очередь и события.

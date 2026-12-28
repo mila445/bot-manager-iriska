@@ -1,3 +1,4 @@
+import {updates} from './features.mjs'
 import {duration,mods,config,trigger,norm,key} from './rules.mjs'
 import {rp,labels,local,helpText} from './catalog.mjs'
 import {proposed} from './ai.mjs'
@@ -30,6 +31,10 @@ function api(db,j){
    if(!read){
      j.calls[slot]=r.result?.message_id?{message_id:r.result.message_id}:r.result??true
      db.persist(j)
+     if(['sendMessage','sendSticker'].includes(method)&&params.chat_id===j.m?.chat.id&&params.chat_id<0){
+       const kind=j.ttl||(j.type==='talk'?'talk':j.cmd?.cmd==='play'?'play':mods.includes(j.cmd?.cmd)?'penalty':params.reply_markup?'menu':'reply')
+       if(kind!=='keep')await db.track(params.chat_id,kind,[r.result.message_id,j.cmd&&!j.m.query?j.m.message_id:null],j.m.date)
+     }
    }
    return r.result
  }
@@ -57,6 +62,10 @@ export async function execute(db,j){
  }
  const send=(text,extra={},c=chat)=>call('sendMessage',{chat_id:c,text,link_preview_options:{is_disabled:true},
     ...(c===chat&&m.message_thread_id?{message_thread_id:m.message_thread_id}:{}),...extra})
+ if(j.url&&developer){
+   await call('setWebhook',{url:j.url,allowed_updates:updates,secret_token:env.WEBHOOK_SECRET,drop_pending_updates:false})
+   return send(tr('Связь обновлена','Зв’язок оновлено','Connection refreshed'))
+ }
  const ack=text=>call('answerCallbackQuery',{callback_query_id:m.query,text})
  const card=async(c,text,body,options,ttl=60)=>{
    j.token??=crypto.randomUUID().replaceAll('-','')
@@ -143,7 +152,7 @@ export async function execute(db,j){
    if(manual&&!undo){
      const notice=await send(report,thread?{message_thread_id:thread}:{},c)
      await forward(c,dest,notice.message_id)
-     await remove(c,[id,manual,notice.message_id])
+     await remove(c,[id])
    }else{
      if(op==='delete'||op==='mute'||channel)await remove(c,series||[id])
      await send(report,{},dest)
@@ -306,7 +315,7 @@ export async function execute(db,j){
  }
  if(cmd.cmd==='language')return send('🌐 Язык · Мова · Language',keyboard(['Русский','Українська','English'].map((x,i)=>button(x,'locale:'+actor+':'+['ru','uk','en'][i]))))
  if(cmd.cmd==='locale'){db.set('lang:'+actor,arg);return send(choose(arg,...helpText))}
- if(cmd.cmd==='start'||cmd.cmd==='help')return send((cmd.cmd==='start'?tr('Я Ириска. Добавьте меня администратором в супергруппу и закрытый журнал одного владельца. В журнале «Ириска номер», в группе «Ириска журнал НОМЕР».','Я Іриска. Додайте мене адміністратором у групу й закритий журнал. /id → /link ID','Add me as admin to the group and a private log with the same owner. /id → /link ID')+'\n':'')+tr(...helpText)+'\n🌐 Язык · Мова · Language\n🛡 '+tr('Защита · Подписка · ИИ','Захист · Підписка · ШІ','Guard · Plan · AI'))
+ if(cmd.cmd==='start'||cmd.cmd==='help')return send((cmd.cmd==='start'?tr('Я Ириска. Добавьте меня администратором в супергруппу и закрытый журнал одного владельца. В журнале «Ириска номер», в группе «Ириска журнал НОМЕР».','Я Іриска. Додайте мене адміністратором у групу й закритий журнал. /id → /link ID','Add me as admin to the group and a private log with the same owner. /id → /link ID')+'\n':'')+tr(...helpText)+'\n🌐 Язык · Мова · Language\n🛡 '+tr('Защита · ИИ','Захист · ШІ','Guard · AI'))
  if(cmd.cmd==='me')return send('👤 '+actor)
  if(cmd.cmd==='staff'&&chat<0){
    const staff=await call('getChatAdministrators',{chat_id:chat})

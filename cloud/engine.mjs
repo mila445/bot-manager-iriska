@@ -1,3 +1,4 @@
+import {delays,enabled} from './features.mjs'
 import {parse,norm,detect} from './rules.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
@@ -13,7 +14,7 @@ function message(u){
    if(present(c.old_chat_member)||!present(c.new_chat_member)||c.new_chat_member.user.is_bot)return
    return {chat:c.chat,from:c.from,new_chat_members:[c.new_chat_member.user],date:c.date,message_id:-u.update_id}
  }
- return u.message
+ return u.edited_message?{...u.edited_message,edited:true,date:u.edited_message.edit_date||u.edited_message.date}:u.message
 }
 export class Engine {
  constructor(storage,env,tg,pace=true){
@@ -87,7 +88,7 @@ export class Engine {
      }
      if(!x.update)return
      this.stats.worker++
-     return await this.accept(x.update)
+     return await this.accept(x.update,x.url)
    }finally{
      this.stats.gb+=(Date.now()-start)*.000128
      if(this.env.OWNER_ID)await this.notify()
@@ -110,7 +111,7 @@ export class Engine {
      await this.start({id:-1-s.day*100-Object.keys(s.notices).length,notice:notices.join(', ')})
    }
  }
- async accept(u){
+ async accept(u,url){
    const id=u.update_id,m=message(u),q=u.pre_checkout_query
    if(this.exec('SELECT id FROM done WHERE id=? UNION ALL SELECT id FROM jobs WHERE id=?',id,id).length)return
    if(q)return this.start({id,checkout:q})
@@ -131,7 +132,9 @@ export class Engine {
    }
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
-   const query=m.query,cmd=!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   const query=m.query,cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&m.text&&parsed
+   if(!m.edited&&!m.forward_origin&&chat===uid&&String(uid)===String(this.env.OWNER_ID)&&url&&/^(обновить связь|оновити зв’язок|refresh connection)$/iu.test(m.text))return this.start({id,m,url})
+   if(this.env.BILLING!=='1'&&['plan','terms','paysupport','cancelplan'].includes(cmd?.cmd))return
    if(cfg.ai===undefined&&this.env.AI)cfg.ai='review'
    if(chat<0&&this.env.BILLING==='1'&&this.env.SUPPORT&&cfg.dest&&!cfg.free&&cfg.trial==null){
      cfg.trial=ts+172800;this.save(chat,cfg)
@@ -148,7 +151,7 @@ export class Engine {
    const linked=m.reply_to_message
    const action={id,m,cmd}
    if(cmd?.cmd==='play'){
-     if(chat>=0)return
+     if(chat>=0||!enabled(cfg,'rp'))return
      if(!cmd.target&&(!linked?.from||linked.sender_chat||linked.chat?.id!==chat)||cmd.adult&&!cfg.adult)return
      if(!this.limit(w,'rp:'+uid,10)||!this.limit(w,'rp',60,10))return
      save()
@@ -194,6 +197,7 @@ export class Engine {
    if(policy.flood||policy.spam||policy.raid||hit||m.new_chat_members)save()
    if(hit&&(!hit.uncertain||action.quiet||!cfg.ai))return this.start(action)
    if(!t||m.sender_chat||policy.except?.includes(uid))return hit?this.start(action):undefined
+   if(m.edited)return
    const thread=chat+':'+(m.message_thread_id||0)
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    const addressed=/^(ириска|іриска|iriska),\s*.+/iu.test(t)||linked?.from?.is_bot&&String(linked.from.id)===String(this.env.BOT_ID)
@@ -280,8 +284,39 @@ export class Engine {
    this.exec('INSERT OR IGNORE INTO done VALUES(?,?)',j.id,now())
    this.exec('DELETE FROM jobs WHERE id=?',j.id)
  }
+ async track(chat,kind,ids,stamp=now()){
+   if(chat>=0||!ids[0])return
+   const cfg=this.cfg(chat),delay=cfg.timers?.[kind]??delays[kind]
+   if(!delay||!enabled(cfg,'timers')||this.get('dest:'+chat))return
+   const q=this.get('cleanup',{}),room=q[chat]??={}
+   for(const id of ids)if(id>0)room[id]=[now()+delay,stamp+172800]
+   this.set('cleanup',q)
+   await this.schedule(now()+delay)
+ }
+ async cleanup(){
+   const queue=this.get('cleanup',{})
+   let budget=8
+   for(const [chat,room] of Object.entries(queue)){
+     const due=Object.keys(room).filter(id=>room[id][0]<=now()).map(Number)
+     while(due.length&&budget-->0){
+       const ids=due.splice(0,100),batch=ids.filter(id=>room[id][1]>now())
+       const r=batch.length?await this.tg('deleteMessages',{chat_id:+chat,message_ids:batch}).catch(()=>({})): {ok:true}
+       const latest=this.get('cleanup',{}),current=latest[chat]
+       for(const id of ids)if(current?.[id]?.[0]===room[id][0]){
+         if(r.ok||r.error_code===400||r.error_code===403)delete current[id]
+         else current[id][0]=now()+(r.parameters?.retry_after||5)
+       }
+       if(current&&!Object.keys(current).length)delete latest[chat]
+       this.set('cleanup',latest)
+     }
+   }
+   let next=Infinity
+   for(const room of Object.values(this.get('cleanup',{})))for(const [at] of Object.values(room))next=Math.min(at,next)
+   if(next<Infinity)await this.schedule(Math.max(now()+1,next))
+ }
  async alarm(){
    await this.run({})
+   await this.cleanup()
    // Merge queued deletes synchronously before any Telegram call. The parent
    // owns all IDs across retries, including after eviction.
    const pending=this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.batchable')=1 ORDER BY due,id LIMIT 18",now()).map(r=>JSON.parse(r.body))

@@ -2,7 +2,8 @@ import {setup} from "./setup.mjs"
 import {importState} from './import.mjs'
 import {Engine} from './engine.mjs'
 import {infer} from './ai.mjs'
-export const allowed_updates=['message','callback_query','chat_member','pre_checkout_query']
+import {updates as allowed_updates} from './features.mjs'
+export {allowed_updates}
 const header='X-Telegram-Bot-Api-Secret-Token'
 export default {
  async fetch(req,env,ctx){
@@ -20,7 +21,7 @@ export default {
    if(!Number.isSafeInteger(update?.update_id))return new Response('',{status:400})
    const stub=env.BOT.get(env.BOT.idFromName('iriska-v05'))
    const run=body=>stub.fetch('https://internal/',{method:'POST',body:JSON.stringify(body)})
-   const res=await run({update})
+   const res=await run({update,url:req.url})
    if(!res.ok)return new Response('',{status:503})
    const task=await res.json()
    if(task?.type)ctx.waitUntil((async()=>{

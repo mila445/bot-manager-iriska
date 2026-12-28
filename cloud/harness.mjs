@@ -21,6 +21,7 @@ export function fixture(){
    const response=f.handle?.(method,p)
    if(response)return response
    let result=true
+   if(method==='forwardMessages')result=p.message_ids.map(message_id=>({message_id}))
    if(method==='getChatMember')result=status.get(p.user_id)||{status:p.user_id===1?'creator':p.user_id===3?'administrator':'member',can_restrict_members:true,can_delete_messages:true,user:{id:p.user_id}}
    if(method==='getChat')result={type:'supergroup',linked_chat_id:-2001}
    if(method==='getChatAdministrators')result=[{status:'creator',user:{first_name:'Test'}}]
