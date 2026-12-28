@@ -165,7 +165,7 @@ export function details(f,tr){
  return [tr(...f.info)+'.',scope,tr(...f.example),tr(...tips[f.key].split('|'))].join('\n')
 }
 export const groupsGuide=[
- ['🛡 Порядок|🛡 Порядок|🛡 Moderation','penalties warns reports spam flood raid links forwards words stickers fights ai',
+ ['🛡 Порядок|🛡 Порядок|🛡 Moderation','penalties warns reports danger spam flood raid links forwards words stickers fights ai',
  'Здесь выбирают, что проверять и когда звать команду.|Тут обирають, що перевіряти й коли кликати команду.|Choose filters and when to alert staff.'],
  ['👥 Люди|👥 Люди|👥 People','ranks staff profile bio awards rep pairs top',
  'Права помощников, профили и достижения участников.|Права помічників, профілі й досягнення учасників.|Staff roles, member profiles and achievements.'],
@@ -175,6 +175,12 @@ export const groupsGuide=[
  'Правила, уборка и доступ к командам.|Правила, прибирання й доступ до команд.|Rules, cleanup and command access.']
 ]
 const extra={
+ danger:['🚨Опасные сообщения|🚨 Небезпека|🚨 Child safety',
+ 'При риске для ребёнка сразу позову команду. В тихом режиме напишу владельцу, а если личка закрыта — в подключённый журнал.|'+
+ 'За ризику для дитини покличу команду. Тихий режим сповіщає власника або підключений журнал, якщо приватні закриті.|'+
+ 'Child safety alerts normally go to staff. Quiet mode notifies the owner or the linked log if private messages fail.',
+ 'В тихом режиме одно уведомление за пять минут. Жалобы работают отдельно.|У тихому режимі одне сповіщення за п’ять хвилин. Скарги діють окремо.|'+
+ 'Quiet mode sends at most one alert every five minutes. Reports work independently.'],
  penalties:['🛡 Наказания|🛡 Покарання|🛡 Penalties','Ответь нарушителю командой. Укажи срок и причину.|Відповідай командою. Додай термін і причину.|Reply to a message with a duration and reason.',
  'Равного или старшего наказать нельзя.|Рівного чи старшого карати не можна.|Peers and higher ranks are protected.'],
  staff:['👥 Кто админ|👥 Хто адмін|👥 Staff','Покажу команду по рангам. Нажми на имя для связи.|Покажу команду за рангами. Натисни ім’я для зв’язку.|See staff by rank. Tap a name to get in touch.',
@@ -228,7 +234,8 @@ export function describe(f,tr,cfg){
  const n=op?threshold(cfg,op):f.rank
  const role=k==='adult'?tr('Создатель группы','Творець групи','Group creator'):
    n?rankTitles(tr)[Math.min(n,6)-1]:tr('Все участники','Усі учасники','All members')
- const how=ex.length?ex.join('\n'):k==='ask'?tr('Ириска, который час?','Іриска, котра година?','Iriska, what time is it?'):
+ const how=k==='danger'?tr('Выбери, куда присылать сигнал, или отключи его.','Обери, куди надсилати сигнал, або вимкни його.',
+   'Choose where alerts go or turn them off.'):ex.length?ex.join('\n'):k==='ask'?tr('Ириска, который час?','Іриска, котра година?','Iriska, what time is it?'):
    f.example?tr(...f.example):tr('Выбери команду ниже.','Обери команду нижче.','Choose a command below.')
  const text=tr(...f.info)+(f.example?'. '+tr(...f.example):'')
  const tip=extra[k]?tr(...extra[k][2].split('|')):tr(...tips[k].split('|'))

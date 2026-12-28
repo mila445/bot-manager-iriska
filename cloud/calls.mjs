@@ -1,3 +1,4 @@
+import {claim,current} from './danger.mjs'
 import {icon} from './style.mjs'
 import {person} from './person.mjs'
 import {allowed} from './ranks.mjs'
@@ -21,13 +22,7 @@ export async function callStaff(ctx,task,options={}){
  const {db,j,chat,tr,card}=ctx,cfg=db.cfg(chat)
  if(!working(cfg))return
  const human=!!options.report,minutes=cfg.reportMinutes||15
- // Правка сообщения приходит как новое событие. Одно сообщение – один зов, повтор СРОЧНО от того же человека – раз в 10 минут.
- if(!human&&task.id>0&&!j.called){
-   const key='called:'+chat,seen=db.get(key,[]).filter(x=>now()-x[2]<86400)
-   if(seen.some(([id,who,at])=>id===task.id||j.minor&&who===task.target&&now()-at<600))return
-   seen.push([task.id,j.minor?task.target:0,now()])
-   db.set(key,seen.slice(-100));j.called=true;db.persist(j)
- }
+ if(!human&&!claim(db,j,task))return
  if(!human&&!j.minor&&j.mention===undefined){
    const key='calls:'+chat,state=db.get(key,{at:[],tag:0})
    state.at=state.at.filter(x=>now()-x<600)
@@ -63,13 +58,13 @@ export async function decide(ctx,item,op,k){
  const {db,j,actor,call,member,ack,moderate,remove,tr,m,card}=ctx
  const {c,target,id}=item.task,cfg=db.cfg(c)
  const deny=()=>ack(tr('Это кнопки для админов','Це кнопки для адмінів','These buttons are for moderators'))
- if(!working(cfg)||(cfg.revision||0)!==item.task.revision||cfg.policy?.except?.includes(target))return deny()
- const right=['safe','porn','view','skip','wrong'].includes(op)?'view':op==='yes'?'ban':op
- if(!await allowed(db,member,c,actor,right,right==='view'?0:target))return deny()
+ if(!current(cfg,item.alert)||!working(cfg)||(cfg.revision||0)!==item.task.revision||cfg.policy?.except?.includes(target))return deny()
+ const right=['safe','porn','view','skip','wrong'].includes(op)?'view':['ask','yes'].includes(op)?'ban':op
+ if(!await allowed(db,member,c,actor,right,right==='view'?0:target)||!current(db.cfg(c),item.alert))return deny()
  const x=db.get(k)
  if(!x||x.claim&&x.claim!==j.id||x.actor&&x.actor!==actor)return deny()
  const name=(m.from.first_name||cfg.ranks?.[actor]?.name||String(actor)).replaceAll('@','')
- const edit=(text,markup)=>call('editMessageText',{chat_id:c,message_id:item.card,text,parse_mode:'HTML',reply_markup:markup})
+ const edit=(text,markup)=>call('editMessageText',{chat_id:item.room,message_id:item.card,text,parse_mode:'HTML',reply_markup:markup})
  if(op==='view'){
    await ack('✓')
    if(!db.get(k)?.claim)return edit(item.text+'\n'+tr('Смотрит','Переглядає','Reviewing')+': '+escape(name),item.markup)
@@ -78,7 +73,7 @@ export async function decide(ctx,item,op,k){
  x.claim=j.id;db.set(k,x)
  await ack('✓')
  if(op==='ask'){
-   await card(c,tr('Подтвердить бан?','Підтвердити бан?','Confirm ban?'),{staff:true,section:item.section,actor,task:item.task,original:item.card},
+   await card(c,tr('Подтвердить бан?','Підтвердити бан?','Confirm ban?'),{staff:true,section:item.section,alert:item.alert,actor,task:item.task,original:item.card},
     [[[tr('Забанить','Забанити','Ban'),'yes'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
  }else if(op==='wrong'){
    db.save(c,{...cfg,feedback:[...(cfg.feedback||[]),item.sample].slice(-20)})
@@ -88,15 +83,15 @@ export async function decide(ctx,item,op,k){
  }else if(op!=='skip'){
    if(op==='yes')op='ban'
    const reporters=item.report&&db.get(item.report)?.users.join(', ')
-   await moderate({...item.task,by:actor,op,seconds:op==='mute'?item.minutes*60:0,reporters,fromCall:true})
+   await moderate({...item.task,alert:item.alert,by:actor,op,seconds:op==='mute'?item.minutes*60:0,reporters,fromCall:true})
    if(!j.applied){delete x.claim;db.set(k,x);return}
  }
- if(['skip','wrong','ask'].includes(op))await remove(c,[item.card])
+ if(['skip','wrong','ask'].includes(op))await remove(item.room,[item.card])
  else{
    const label={mute:tr('Мут','Мут','Mute')+' '+item.minutes+tr(' мин',' хв',' min'),warn:tr('Пред','Пред','Warn'),
      ban:tr('Бан','Бан','Ban'),delete:tr('Удалено','Видалено','Deleted'),safe:'✅',porn:'⛔'}[op]
    await edit(escape(label+' · '+name),{inline_keyboard:[]})
-   await db.track(c,'result',[item.card])
+   await db.track(item.room,'result',[item.card])
  }
  db.del(k)
 }

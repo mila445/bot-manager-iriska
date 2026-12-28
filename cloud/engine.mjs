@@ -1,3 +1,4 @@
+import {mode} from './danger.mjs'
 import {collect} from './rulebook.mjs'
 import {permitted} from './features.mjs'
 import {rank} from './ranks.mjs'
@@ -275,7 +276,8 @@ export class Engine {
      joined(this,chat,u.id,m.date)
    }
    if(t&&minor(t)){
-     action.minor=true;action.type='mod';action.started=true
+     if(mode(cfg)==='off')return
+     action.authorName=m.from?.first_name;action.minor=true;action.type='mod';action.started=true
      const data=context([],m,ts,cfg)
      action.m={chat:{id:chat,type:m.chat.type,has_protected_content:m.chat.has_protected_content},from:{id:uid},sender_chat:m.sender_chat&&{id:m.sender_chat.id},
        message_id:m.message_id,date:m.date,has_protected_content:m.has_protected_content}
@@ -338,6 +340,7 @@ export class Engine {
      w.quiet[actor]=ts
    }
    save()
+   if(type==='mod')action.authorName=m.from?.first_name
    action.type=type
    action.sample=data.current.text.slice(0,90)
    action.m={chat:{id:chat,type:m.chat.type,has_protected_content:m.chat.has_protected_content},from:{id:uid},

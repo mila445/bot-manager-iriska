@@ -1,3 +1,4 @@
+import {dangerPanel,mode} from './danger.mjs'
 import {sections,groupsGuide,describe} from './guide.mjs'
 import {accessPanel} from './access.mjs'
 import {design,icon} from './style.mjs'
@@ -120,7 +121,7 @@ export async function menu(ctx){
    if(!f)return expired()
    const write=!!c&&(level>=f.rank||level===6&&isCreator)
    if(act&&!['more','powers'].includes(act)&&!write)return expired()
-   title=tr(...f.name)
+   title=tr(...f.name).replace('🚨Опасные','🚨 Опасные')
    const policy=cfg.policy??={},defaults={spam:[3,15,'review'],flood:[4,1,'review'],raid:[8,20,'review']}
    if(key==='log'&&act==='unlink'){
      if(cfg.dest)db.del('dest:'+cfg.dest)
@@ -135,10 +136,12 @@ export async function menu(ctx){
      if(key==='ai'){cfg.ai=on?'review':null;if(!on)cfg.abuse=false}
      db.save(c,cfg)
    }
-   const fixed=['ranks','penalties','staff','warns','language','access']
-   const on=enabled(cfg,key)
+   const panel=key==='danger'&&write?dangerPanel(db,c,cfg,act,arg,tr,b):null
+   if(panel)rows.push(...panel.rows)
+   const fixed=['danger','ranks','penalties','staff','warns','language','access']
+   const on=key==='danger'?mode(cfg)!=='off':enabled(cfg,key)
    title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
-   body=describe(f,tr,cfg)
+   body=panel?.body||describe(f,tr,cfg)
    if(act==='more'||act==='powers'){
      back=key
      body='<blockquote expandable>'+escape(act==='powers'?rights(tr):details(f,tr))+'</blockquote>'

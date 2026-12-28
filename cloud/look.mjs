@@ -36,3 +36,4 @@ await go('удаление правил','-правила',{cfg:{rulesText:'Да
 for(const lang of ['uk','en']){
  for(const t of ['помощь','мут 10 флуд','пред','жалоба','ранги'])await go(lang,t,{cfg:{lang},reply:true})
 }
+for(const danger of ['call','quiet','off'])await go(danger,'ищу девочку 14 лет',{who:7,cfg:{flags:{danger}}})

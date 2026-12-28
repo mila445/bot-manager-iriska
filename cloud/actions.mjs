@@ -1,3 +1,4 @@
+import {route,deliver,current} from './danger.mjs'
 import {layout} from './layout.mjs'
 import {parts,show,updateBook} from './rulebook.mjs'
 import {life} from './life.mjs'
@@ -113,6 +114,7 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.summary)return deliver(ctx)
  if(chat<0&&!j.applied&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
  if(chat<0&&(cmd.book||j.album))return updateBook(ctx)
  if(j.lifeReply)return send(j.lifeReply,{parse_mode:'HTML'})
@@ -223,6 +225,7 @@ export async function execute(db,j){
    }
    if(op==='warns')return send(listText(db,c,target,tr))
    if(op==='mute'&&(!Number.isInteger(seconds)||seconds<60||seconds>31536000))return
+   if(!j.applied&&!current(db.cfg(c),task.alert))return
    if(!j.applied&&(!working(db.cfg(c))||by&&!await allowed(db,member,c,by,op,target)))return
    const undo=op.startsWith('un')||op==='resetwarns'
    if(!undo&&!task.logged&&id>0)await journal(ctx,c,async d=>{
@@ -301,7 +304,9 @@ export async function execute(db,j){
    if(op!=='review'&&!raid&&!m.has_protected_content&&!m.chat.has_protected_content)
      return moderate({...task,op,seconds:+len*60||0})
    const lang=cfg.lang||cfg.policy?.lang||db.get('lang:'+cfg.owner,'ru')
-   return callStaff({...ctx,tr:(...args)=>choose(lang,...args)},{...task,name:m.from?.first_name})
+   const local={...ctx,tr:(...args)=>choose(lang,...args)}
+   task.name=m.from?.first_name||j.authorName
+   return j.minor?route(local,task,callStaff):callStaff(local,task)
  }
  if(m.migrate_to_chat_id){
    const next=m.migrate_to_chat_id
