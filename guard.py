@@ -44,6 +44,7 @@ reply ответ відповідь
 list список перелік
 remove убрать прибрати
 room группа група
+channels каналы канали
 except исключить виняток
 include вернуть повернути
 test тест
@@ -78,26 +79,28 @@ def near_word(text,word):
         return text[i+1:]==word[i:]
     return text[i+1:]==word[i+1:] or (text[i:i+2]==word[i:i+2][::-1] and text[i+2:]==word[i+2:])
 
-def trigger(msg, rules):
+def trigger(msg, rules, lang="ru"):
     text = norm(msg.get("text") or msg.get("caption",""))
     if not text:
         return
-    suspect = bool(msg.get("forward_origin") or msg.get("quote") or msg.get("reply_to_message")
+    suspect = bool(msg.get("forward_origin") or msg.get("quote")
                    or re.search('[«»“”"<>]',text) or any(
                        e.get("type") in ("blockquote","expandable_blockquote","pre","code")
                        for e in msg.get("entities",[]) + msg.get("caption_entities",[])))
+    label = pick(lang,"Триггер №","Тригер №","Trigger #")
     fuzzy = None
     reduced = skeleton(text)
+    tokens = re.findall(r"\w+",reduced)
     for i,(mode,word,action) in enumerate(rules,1):
         exact = matches(text,mode,word)
         if exact or matches(reduced,mode,skeleton(word)):
-            # Partial, quoted, embedded or obfuscated matches never sanction.
-            certain = exact and not suspect and mode != "part" and text == word
-            return f"Триггер №{i} · {mode}", action if certain or (
-                exact and not suspect and action.startswith("reply ")) else "review"
+            certain = exact and not suspect and mode != "part"
+            return f"{label}{i} · {display(lang,mode)}", action if certain else "review"
 
-        if mode!="part" and near_word(reduced,skeleton(word)):
-            fuzzy = (f"Триггер №{i} · опечатка?", "review")
+        target = skeleton(word)
+        if mode!="part" and (near_word(reduced,target) or (
+                mode=="word" and len(target)>=6 and any(near_word(t,target) for t in tokens))):
+            fuzzy = (f"{label}{i} · "+pick(lang,"опечатка?","описка?","typo?"), "review")
     return fuzzy
 
 def load(db, chat):
@@ -125,6 +128,10 @@ def action_spec(arg):
 
 def display(lang,name):
     labels = {
+        "channels":("Канал","Канал","Channel"),
+        "filters":("по фильтрам","за фільтрами","per filter"),
+        "word":("слово","слово","word"), "phrase":("фраза","фраза","phrase"),
+        "exact":("точно","повністю","exact"), "part":("часть","частина","part"),
         "flood":("Антифлуд","Антифлуд","Flood"),
         "spam":("Антиспам","Антиспам","Spam"),
         "raid":("Антирейд","Антирейд","Raid"),
@@ -147,6 +154,8 @@ def panel(lang,config):
         value = (f"{spec[0]} / {spec[1]} → {display(lang,spec[2])}" if spec else
                  pick(lang,"выкл","вимк","off"))
         lines.append(display(lang,name)+" · "+value)
+    lines.append(pick(lang,"Каналы","Канали","Channels")+" · "+
+                 display(lang,config.get("channels","filters")))
     lines.extend(["",pick(lang,"🔎 Триггеры","🔎 Тригери","🔎 Triggers")+f" · {len(config.get('rules',[]))}/20",
                   pick(lang,"Исключения","Винятки","Exemptions")+f" · {len(config.get('except',[]))}"])
     lines.append(pick(lang,"Группа проверки","Група перевірки","Review room")+" · "+
@@ -197,6 +206,9 @@ def configure(bot, msg, command):
     if bot.member(chat,owner)["status"] != "creator":
         return
     db,lang = bot.db,bot.lang
+    if not db.execute("SELECT 1 FROM links WHERE chat=? AND owner=?",(chat,owner)).fetchone():
+        return bot.send(chat,pick(lang,"Сначала подключите журнал · Ириска настройки",
+            "Спершу підключіть журнал · Налаштування","Connect a log first · /settings"))
     config = load(db,chat)
     args = command.split(maxsplit=2)
     if len(args)<2:
@@ -208,7 +220,7 @@ def configure(bot, msg, command):
         if kind=="list":
             return bot.send(chat,"\n".join(f"{i}. {m} · {w} → {a[:24]}" for i,(m,w,a) in enumerate(rules,1)) or "—")
         if kind=="test":
-            result = trigger({"text":tail},rules)
+            result = trigger({"text":tail},rules,lang)
             return bot.send(chat,"🔎 "+(" → ".join(result) if result else "—"))
         if kind in ("flood","spam","raid"):
             if key(tail)=="off":
@@ -236,6 +248,13 @@ def configure(bot, msg, command):
             if len(exempt)>200:
                 raise ValueError
             config["except"] = sorted(exempt)
+        elif kind=="channels":
+            if key(tail)=="off":
+                config.pop("channels",None)
+            elif key(tail) in ("ban","delete"):
+                config["channels"] = key(tail)
+            else:
+                raise ValueError
         elif kind=="room":
             if key(tail)=="off":
                 config.pop("room",None)
@@ -248,14 +267,37 @@ def configure(bot, msg, command):
     except ValueError:
         return bot.send(chat,"⚠️ "+pick(lang,"Проверьте формат","Перевірте формат","Check syntax")+"\n"+panel(lang,config))
     config["owner"] = owner
-    config["lang"] = lang
+    config.setdefault("lang","ru")
+    if kind=="room" or db.execute("SELECT 1 FROM languages WHERE uid=?",(owner,)).fetchone():
+        config["lang"] = lang
     with db:
         db.execute("DELETE FROM activity WHERE chat=?", (chat,))
-        if rules or any(k in config for k in ("spam","flood","raid","room","except")):
+        if rules or any(k in config for k in ("spam","flood","raid","room","except","channels")):
             db.execute("INSERT OR REPLACE INTO policies VALUES(?,?)",(chat,json.dumps(config)))
         else:
             db.execute("DELETE FROM policies WHERE chat=?",(chat,))
     return dashboard(bot,chat,config,notice="✅ ")
+
+def migrate_room(db,old,new):
+    # The room ID lives inside the per-group JSON. Preserve all unrelated rules.
+    for chat,body in db.execute("SELECT chat,body FROM policies").fetchall():
+        cfg = json.loads(body)
+        if cfg.get("room")==old:
+            cfg["room"] = new
+            db.execute("UPDATE policies SET body=? WHERE chat=?",(json.dumps(cfg),chat))
+    db.execute("UPDATE reviews SET state='closed' WHERE dest=? AND state IN ('open','confirm')",(old,))
+
+def join_message(item):
+    change = item["chat_member"]
+    def present(member):
+        return member["status"] in ("member","administrator","creator") or (
+            member["status"]=="restricted" and member.get("is_member"))
+    new = change["new_chat_member"]
+    if present(change["old_chat_member"]) or not present(new) or new["user"]["is_bot"]:
+        return
+    # No corresponding Telegram message exists. Keep synthetic IDs negative.
+    return {"chat":change["chat"],"from":new["user"],"date":change["date"],
+            "message_id":-1-item["update_id"],"new_chat_members":[new["user"]]}
 
 def event(db, chat, uid, mid, ts, kind, fingerprint=b""):
     return db.execute("INSERT OR IGNORE INTO activity VALUES(?,?,?,?,?,?)",
@@ -263,9 +305,14 @@ def event(db, chat, uid, mid, ts, kind, fingerprint=b""):
 
 def detect(db,msg,cfg):
     chat,mid = msg["chat"]["id"],msg["message_id"]
-    uid = msg["from"]["id"]
+    uid = (msg.get("sender_chat") or msg["from"])["id"]
     ts = msg.get("date",int(time.time()))
+    lang = cfg.get("lang","ru")
     joins = [u["id"] for u in msg.get("new_chat_members",[]) if not u.get("is_bot")]
+    if not joins and not any(k in msg for k in (
+            "text","caption","photo","sticker","document","video","animation","voice",
+            "video_note","audio","contact","poll","location","dice","venue","story")):
+        return
     body = norm(msg.get("text") or msg.get("caption",""))
     media = msg.get("sticker") or msg.get("document") or msg.get("video") or (msg.get("photo") or [{}])[-1]
     body = body or media.get("file_unique_id","")
@@ -281,22 +328,33 @@ def detect(db,msg,cfg):
             total = db.execute("SELECT count(distinct uid) FROM activity WHERE chat=? AND kind='join' AND ts>? AND ts<=?",
                                (chat,ts-window,ts)).fetchone()[0]
             if total>=count:
-                return 0,f"Рейд? {total} вступлений за {window} с","review"
+                return 0,pick(lang,f"Рейд? Вступили за {window} с · {total}",
+                    f"Рейд? Приєдналися за {window} с · {total}",f"Raid? {total} joins in {window} s"),"review"
         if msg.get("new_chat_members") or uid in cfg.get("except",[]):
             return
+        # Telegram splits a single album into multiple updates. Count it once,
+        # still checking each caption, and never auto-punish the album.
+        if msg.get("media_group_id"):
+            album = hashlib.blake2s(msg["media_group_id"].encode(),digest_size=16).digest()
+            if db.execute("""SELECT 1 FROM activity WHERE chat=? AND uid=? AND kind='album'
+                    AND fingerprint=?""",(chat,uid,album)).fetchone():
+                hit = trigger(msg,cfg.get("rules",[]),lang)
+                return (uid,*hit,[mid]) if hit else None
+            event(db,chat,uid,mid,ts,"album",album)
         if not event(db,chat,uid,mid,ts,"msg",fp):
             return
         if len(comparable)>=8 and "spam" in cfg:
             event(db,chat,uid,mid,ts,"near",approx)
-        hit = trigger(msg,cfg.get("rules",[]))
+        hit = trigger(msg,cfg.get("rules",[]),lang)
         if hit:
-            return uid,*hit
+            return uid,*hit,[mid]
         if "raid" in cfg and len(body)>=8:
             count,window,_ = cfg["raid"]
             n = db.execute("""SELECT count(distinct uid) FROM activity WHERE chat=? AND kind='msg'
                 AND ts>? AND ts<=? AND fingerprint=?""",(chat,ts-window,ts,fp)).fetchone()[0]
             if n>=count:
-                return 0,f"Рейд? Одинаковый текст от {n} аккаунтов","review"
+                return 0,pick(lang,f"Рейд? Одинаковый текст от {n} аккаунтов",
+                    f"Рейд? Однаковий текст від {n} акаунтів",f"Raid? Identical text from {n} accounts"),"review"
         for kind in ("spam","flood"):
             if kind not in cfg or kind=="spam" and not body:
                 continue
@@ -307,85 +365,159 @@ def detect(db,msg,cfg):
                 similar = db.execute("""SELECT count(*) FROM activity WHERE chat=? AND uid=? AND kind='near'
                     AND ts>? AND ts<=? AND fingerprint=?""",(chat,uid,ts-window,ts,approx)).fetchone()[0]
                 if similar>=count:
-                    return uid,f"Спам? {similar} похожих сообщений за {window} с","review"
+                    return uid,pick(lang,f"Спам? {similar} похожих сообщений за {window} с",
+                        f"Спам? {similar} схожих повідомлень за {window} с",
+                        f"Spam? {similar} similar messages in {window} s"),"review"
             if n>=count:
-                if msg.get("forward_origin") or msg.get("media_group_id") or msg.get("quote"):
+                if (msg.get("forward_origin") or msg.get("media_group_id") or msg.get("quote")
+                        or msg.get("reply_to_message") or msg.get("via_bot")):
                     action="review"
-                return uid,f"{kind} · {n} / {window} с",action
+                series = [r[0] for r in db.execute("""SELECT m.mid FROM activity m
+                    WHERE m.chat=? AND m.uid=? AND m.kind='msg' AND m.ts>? AND m.ts<=?
+                    AND (?='flood' OR m.fingerprint=?) AND NOT EXISTS (
+                        SELECT 1 FROM activity d WHERE d.chat=m.chat AND d.uid=m.uid
+                        AND d.mid=m.mid AND d.kind='deleted') ORDER BY m.mid""",
+                    (chat,uid,ts-window,ts,kind,fp))]
+                return uid,f"{display(lang,kind)} · {n} / {window} "+pick(lang,"с","с","s"),action,series
 
 def destination(bot,chat,cfg):
     owner = cfg.get("owner")
-    room = cfg.get("room")
-    if not room:
-        row = bot.db.execute("SELECT dest FROM links WHERE chat=? AND owner=?",(chat,owner)).fetchone()
-        room = row and row[0]
+    row = bot.db.execute("SELECT dest FROM links WHERE chat=? AND owner=?",(chat,owner)).fetchone()
+    if not row:
+        return
+    room = cfg.get("room") or row[0]
     if room and bot.valid(chat,room,owner):
         return room
+
+def erase(bot,chat,uid,ids):
+    for start in range(0,len(ids),100):
+        batch = ids[start:start+100]
+        if len(batch)==1:
+            bot.api("deleteMessage",chat_id=chat,message_id=batch[0])
+        else:
+            bot.api("deleteMessages",chat_id=chat,message_ids=batch)
+        with bot.db:
+            for mid in batch:
+                event(bot.db,chat,uid,mid,int(time.time()),"deleted")
 
 def inspect(bot,msg):
     db = bot.db
     chat,mid = msg["chat"]["id"],msg["message_id"]
     cfg = load(db,chat)
-    if not (cfg.get("rules") or any(k in cfg for k in ("spam","flood","raid"))):
+    if not (cfg.get("rules") or any(k in cfg for k in ("spam","flood","raid","channels"))):
         return False
-    hit = detect(db,msg,cfg)
+    sender = msg.get("sender_chat")
+    if sender:
+        if (sender.get("type")!="channel" or sender["id"]>=0 or sender["id"]==chat
+                or msg.get("is_automatic_forward")):
+            return False
+        info = bot.api("getChat",chat_id=chat)
+        if info.get("linked_chat_id")==sender["id"]:
+            return False
+    if sender and cfg.get("channels"):
+        with db:
+            if not event(db,chat,sender["id"],mid,msg.get("date",int(time.time())),"channel"):
+                return False
+        hit = (sender["id"],display(cfg.get("lang","ru"),"channels"),cfg["channels"],[mid])
+    else:
+        hit = detect(db,msg,cfg)
     if not hit:
         return False
-    uid,reason,action = hit
+    uid,reason,action,*groups = hit
+    series = groups[0] if groups else [mid]
+    if uid<0 and action.split()[0] in ("warn","mute","kick"):
+        action = "delete"
     now = int(time.time())
-    if db.execute("SELECT 1 FROM reviews WHERE chat=? AND uid=? AND ts>?",(chat,uid,now-30)).fetchone():
+    if now-msg.get("date",now)>300:
         return False
-    if uid and bot.member(chat,uid)["status"]!="member":
+    quiet = db.execute("SELECT 1 FROM reviews WHERE chat=? AND uid=? AND ts>?",(chat,uid,now-30)).fetchone()
+    cleanup = action.split()[0] in ("delete","mute") or (uid<0 and action=="ban")
+    if quiet and not cleanup:
         return False
+    if uid>0:
+        member = bot.member(chat,uid)
+        if member["status"]!="member" and not (quiet and member["status"]=="restricted" and member.get("is_member")):
+            return False
     dest = destination(bot,chat,cfg)
     if not dest:
         return False
+    if quiet:
+        erase(bot,chat,uid,series)
+        return True
     token = secrets.token_hex(12)
     with db:
         if not db.execute("INSERT OR IGNORE INTO reviews VALUES(?,?,?,?,?,NULL,?,?,?,NULL)",
                           (token,chat,mid,uid,dest,now,reason,"sending")).rowcount:
             return False
+    evidence = None
     if uid and not msg.get("has_protected_content") and not msg["chat"].get("has_protected_content"):
-        bot.api("forwardMessage",chat_id=dest,from_chat_id=chat,message_id=mid)
+        evidence = bot.api("forwardMessage",chat_id=dest,from_chat_id=chat,message_id=mid)["message_id"]
     elif uid:
         action = "review"
     if int(time.time()) - msg.get("date",now)>300:
         action = "review"
     if action!="review":
-        apply(bot,token,chat,uid,mid,dest,reason,action,0)
+        try:
+            apply(bot,token,chat,uid,mid,dest,reason,action,0,series)
+        except Exception:
+            with db:
+                db.execute("UPDATE reviews SET state='check' WHERE token=? AND state='sending'",(token,))
+            bot.send(dest,f"⚠️ Проверьте действие вручную · {chat} · {uid} · #{mid}")
+            raise
         return True
     lang = cfg.get("lang","ru")
     choices = [("✓ "+display(lang,"skip"),"skip")]
-    if uid:
+    if uid<0:
+        choices += [(display(lang,"delete"),"delete"),(display(lang,"ban")+"…","ask")]
+    elif uid:
         choices += [("⚠ "+display(lang,"warn"),"warn"),("🔇 5 min","mute"),
                     (display(lang,"delete"),"delete"),(display(lang,"kick"),"kick"),(display(lang,"ban")+"…","ask")]
     buttons = [{"text":name,"callback_data":f"review:{token}:{op}"} for name,op in choices]
     title = pick(lang,"🔎 На проверку","🔎 На перевірку","🔎 Review")+f" · {chat}\n{reason}\n"
     if uid:
         title += f"ID {uid} · #{mid}\n"
-    if str(chat).startswith("-100"):
+    if mid>0 and str(chat).startswith("-100"):
         title += f"https://t.me/c/{str(chat)[4:]}/{mid}\n"
-    card = bot.api("sendMessage",chat_id=dest,text=title+pick(lang,"Автоматических санкций нет.","Автоматичних санкцій немає.","No automatic action."),
+    params = {"reply_parameters":{"message_id":evidence,"allow_sending_without_reply":True}} if evidence else {}
+    card = bot.api("sendMessage",chat_id=dest,**params,text=title+pick(lang,"Автоматических санкций нет.","Автоматичних санкцій немає.","No automatic action."),
         link_preview_options={"is_disabled":True},reply_markup={"inline_keyboard":[buttons[i:i+3] for i in range(0,len(buttons),3)]})["message_id"]
     with db:
         db.execute("UPDATE reviews SET card=?,state='open' WHERE token=?",(card,token))
     return False
 
-def apply(bot,token,chat,uid,mid,dest,reason,action,actor):
+def apply(bot,token,chat,uid,mid,dest,reason,action,actor,series=None):
     db = bot.db
     kind = action.split()[0]
+    log = None
+    if kind in ("warn","mute","ban","kick","delete"):
+        cfg = load(db,chat)
+        row = db.execute("SELECT dest FROM links WHERE chat=? AND owner=?",(chat,cfg.get("owner"))).fetchone()
+        if not row:
+            raise ValueError("missing log")
+        if row[0]!=dest:
+            log = row[0]
+            if not bot.valid(chat,log,cfg["owner"]):
+                raise ValueError("invalid log")
+            # Preserve the evidence in the audit log before any destructive call.
+            bot.api("forwardMessage",chat_id=log,from_chat_id=chat,message_id=mid)
     if kind=="warn":
         with db:
             case = db.execute("INSERT INTO cases(chat,msg,dest,stage) VALUES(?,?,?,?)",
                               (chat,-mid,dest,"варн")).lastrowid
             db.execute("INSERT INTO warnings VALUES(?,?,?,?)",(case,chat,uid,reason))
-        bot.send(chat,f"⚠️ Предупреждение · ID {uid} · {reason}")
+        lang = load(db,chat).get("lang","ru")
+        bot.send(chat,"⚠️ "+pick(lang,"Предупреждение","Попередження","Warning")+f" · ID {uid} · {reason}")
     elif kind=="mute":
         minutes = int(action.split()[1]) if " " in action else 5
         bot.api("restrictChatMember",chat_id=chat,user_id=uid,permissions={"can_send_messages":False},
                 until_date=int(time.time())+60*minutes)
+        if series is not None:
+            erase(bot,chat,uid,series)
     elif kind=="delete":
-        bot.api("deleteMessage",chat_id=chat,message_id=mid)
+        erase(bot,chat,uid,series or [mid])
+    elif kind=="ban" and uid<0:
+        bot.api("banChatSenderChat",chat_id=chat,sender_chat_id=uid)
+        erase(bot,chat,uid,series or [mid])
     elif kind=="ban":
         bot.api("banChatMember",chat_id=chat,user_id=uid)
     elif kind=="kick":
@@ -397,8 +529,11 @@ def apply(bot,token,chat,uid,mid,dest,reason,action,actor):
     with db:
         db.execute("UPDATE reviews SET state=?,actor=? WHERE token=?",(kind,actor,token))
     lang = load(db,chat).get("lang","ru")
-    report = f"✅ {reason} · {display(lang,action)}\n{chat} · ID {uid} · #{mid}\n"
+    label = display(lang,"mute 5" if action=="mute" else action)
+    report = f"✅ {reason} · {label}\n{chat} · ID {uid} · #{mid}\n"
     report += pick(lang,"Решение","Рішення","Decision")+f" · {actor or 'Iriska'}"
+    if log is not None:
+        bot.send(log,report)
     if actor:
         bot.api("editMessageText",chat_id=dest,message_id=db.execute(
             "SELECT card FROM reviews WHERE token=?",(token,)).fetchone()[0],text=report,reply_markup={"inline_keyboard":[]})
@@ -429,12 +564,17 @@ def callback(bot,msg):
     if not plans.allowed(db,chat) or destination(bot,chat,cfg)!=dest or (uid==0 and op!="skip"):
         return answer("Проверьте привязку.")
     admin = bot.member(chat,actor)
+    if uid<0 and op in ("ask","ban") and admin["status"]!="creator" and not admin.get("can_delete_messages"):
+        return answer("Недостаточно прав.")
     permission = "can_delete_messages" if op=="delete" else "can_restrict_members"
     if admin["status"]!="creator" and not (admin["status"]=="administrator" and admin.get(permission)):
         return answer("Недостаточно прав.")
     if op not in ("skip","warn","mute","delete","kick","ask","ban"):
         return answer("Неизвестная команда.")
-    if uid and op!="skip" and (uid in cfg.get("except",[]) or bot.member(chat,uid)["status"]!="member"):
+    if uid<0 and op!="skip":
+        if op not in ("delete","ask","ban") or bot.api("getChat",chat_id=chat).get("linked_chat_id")==uid:
+            return answer("Недостаточно прав.")
+    if uid>0 and op!="skip" and (uid in cfg.get("except",[]) or bot.member(chat,uid)["status"]!="member"):
         return answer("Статус участника изменился.")
     if op=="ask" and state!="open":
         return answer("Уже ожидает подтверждения.")

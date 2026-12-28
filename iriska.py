@@ -87,6 +87,35 @@ def command(raw):
     raw = addressed(raw.strip())
     more = languages.extra(raw)
     if more:
+        name, _, args = more[0].partition(" ")
+        if name=="plan" and args:
+            return None
+        if name=="stickers" and args and roleplay.normalize(args) not in roleplay.ACTIONS:
+            return None
+        if name=="guard" and args:
+            key,_,tail = args.partition(" ")
+            kind = guard.key(key)
+            if kind=="trigger" and ("|" not in tail or guard.key(tail.split("|")[0].strip()) not in ("word","phrase","part","exact")):
+                return None
+            if kind not in ("trigger","room","channels","test","except","include","remove","list","spam","flood","raid"):
+                return None
+            if kind in ("spam","flood","raid") and guard.key(tail)!="off":
+                parts = tail.split(maxsplit=2)
+                if len(parts)<2 or not all(x.isdecimal() for x in parts[:2]):
+                    return None
+                try:
+                    if len(parts)>2:
+                        guard.action_spec(parts[2])
+                except ValueError:
+                    return None
+            if kind=="room" and not (guard.key(tail)=="off" or re.fullmatch(r"-[0-9]{1,16}",tail)):
+                return None
+            if kind=="channels" and guard.key(tail) not in ("delete","ban","off"):
+                return None
+            if kind in ("remove","include","except") and not tail.isdecimal():
+                return None
+            if kind=="list" and tail:
+                return None
         return more
     if raw.lower().split(maxsplit=1)[:1] == ["/start"]:
         return "start", "ru"
@@ -244,7 +273,9 @@ def parse(text):
 
 
 def stale(msg):
-    return "date" in msg and msg["date"] < time.time() - MAX_AGE
+    # Payment records and migrations are durable facts, never delayed commands.
+    return ("date" in msg and "successful_payment" not in msg and "refunded_payment" not in msg
+            and msg["date"] < time.time() - MAX_AGE)
 
 
 def rp_action(msg):
@@ -275,8 +306,10 @@ def admit(db, msg, action):
                 "SELECT 1 FROM roleplay WHERE chat=? AND adult=1", (chat,)).fetchone():
             return False
         kind = "rp"
-    elif msg.get("text", "").strip().lower() in ("помощь", "настройки", "админы",
-            "допомога","налаштування","адміни","help","settings","admins"):
+    elif (chat<0 and not re.match(r"^(?:[!/]|(?:ириска|іриска|iriska)(?:,|\s|$))",
+                                  msg.get("text","").strip(),re.I)
+          and (command(msg.get("text","")) or ("",))[0] in
+              ("help","settings","staff","plan","me","languages","rp")):
         kind = "help"
     else:
         return True
@@ -361,7 +394,8 @@ class Bot:
             with self.db:
                 for column in ("chat", "dest"):
                     self.db.execute(f"UPDATE links SET {column}=? WHERE {column}=?", (new, chat))
-                for table in ("warnings","policies","activity","access","invoices"):
+                guard.migrate_room(self.db,chat,new)
+                for table in ("warnings","policies","activity","access","expiry_notice","invoices"):
                     self.db.execute(f"UPDATE {table} SET chat=? WHERE chat=?", (new, chat))
             return
         if chat<0 and plans.enabled():
@@ -376,7 +410,8 @@ class Bot:
                 msg = dict(msg,_no_guard=True)
         if (not msg.get("_no_guard") and not confirmed and not msg.get("query_id")
                 and msg["chat"]["type"]=="supergroup" and msg.get("message_id")
-                and msg.get("from") and not msg["from"].get("is_bot") and not msg.get("sender_chat")):
+                and (msg.get("sender_chat") or msg.get("from") and (msg.get("new_chat_members") or
+                    (not msg["from"].get("is_bot") and not msg.get("sender_chat"))))):
             try:
                 if guard.inspect(self,msg):
                     return
@@ -387,7 +422,7 @@ class Bot:
                 if changed:
                     LOG.warning("Проверьте незавершённое дело защиты")
                 return
-        if msg.get("_filter_only"):
+        if msg.get("sender_chat"):
             return
         if not admitted and "query_id" not in msg:
             with self.db:
@@ -574,8 +609,11 @@ class Bot:
             return self.send(chat, pick(self.lang, f"Номер группы: {chat}",
                         f"Номер групи: {chat}", f"Group ID: {chat}"))
         if owner and raw.lower() == "ириска отключить журнал":
-            self.db.execute("DELETE FROM links WHERE chat=?", (chat,))
-            self.db.commit()
+            with self.db:
+                self.db.execute("DELETE FROM links WHERE chat=?", (chat,))
+                self.db.execute("DELETE FROM policies WHERE chat=?", (chat,))
+                self.db.execute("DELETE FROM activity WHERE chat=?", (chat,))
+                self.db.execute("UPDATE reviews SET state='closed' WHERE chat=? AND state IN ('open','confirm')",(chat,))
             return self.send(chat, pick(self.lang, "Журнал отключён.",
                         "Журнал відключено.", "Log disconnected."))
         bind = re.fullmatch(r"ириска\s+журнал\s+(-\d{1,18})", raw, re.I)
@@ -833,8 +871,9 @@ class Dispatcher:
             if "pre_checkout_query" in item:
                 try:
                     plans.checkout(self.db,item["pre_checkout_query"],self.api)
-                except Failure:
-                    LOG.warning("Проверка счёта не подтверждена")
+                except Exception as exc:
+                    self.db.rollback()
+                    LOG.warning("Проверка счёта не подтверждена · %s",type(exc).__name__)
         with self.db:
             if time.monotonic() >= self.next_cleanup:
                 self.db.execute("DELETE FROM confirmations WHERE expires<=?", (time.time(),))
@@ -845,6 +884,10 @@ class Dispatcher:
                 self.next_cleanup = time.monotonic() + BAN_TTL
             for item in updates:
                 msg = item.get("message", {})
+                if "chat_member" in item:
+                    msg = guard.join_message(item)
+                    if not msg:
+                        continue
                 query = item.get("callback_query")
                 if query:
                     data = query.get("data", "")
@@ -867,17 +910,18 @@ class Dispatcher:
                 elif not msg.get("migrate_to_chat_id"):
                     raw = addressed(msg.get("text", "").strip())
                     actor = msg.get("from") or {}
-                    if actor.get("is_bot", True) or msg.get("sender_chat"):
+                    if actor.get("is_bot",True) and not msg.get("sender_chat") and not msg.get("new_chat_members"):
                         continue
                     monitor = msg["chat"]["type"]=="supergroup" and self.db.execute(
                         "SELECT 1 FROM policies WHERE chat=?", (msg["chat"]["id"],)).fetchone()
+                    if msg.get("sender_chat"):
+                        if not monitor or msg["sender_chat"].get("type")!="channel" or msg.get("is_automatic_forward"):
+                            continue
                     direct = "sticker" in msg and stickers.owner(msg)
                     if not monitor and not direct and (not raw or not candidate(msg) or msg.get("forward_origin")):
                         continue
-                    if not admit(self.db, msg, rp_action(msg)):
-                        if not monitor:
-                            continue
-                        msg = dict(msg,_filter_only=True)
+                    if not msg.get("sender_chat") and not admit(self.db, msg, rp_action(msg)):
+                        continue
                     msg = dict(msg, _admitted=True)
                 uid = item["update_id"]
                 if self.db.execute("SELECT 1 FROM failures WHERE uid=? AND attempts>=2", (uid,)).fetchone():
@@ -994,7 +1038,7 @@ def main():
                 except Failure:
                     LOG.warning("Напоминание не доставлено")
             try:
-                updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query","pre_checkout_query"])
+                updates = telegram("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query","pre_checkout_query","chat_member"])
             except Failure:
                 print("Не удалось получить события Telegram.", flush=True)
                 time.sleep(5)

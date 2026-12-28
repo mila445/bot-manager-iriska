@@ -1,4 +1,5 @@
 """Group access. Only an authenticated successful_payment grants paid time."""
+import logging
 import os
 import re
 import secrets
@@ -14,6 +15,7 @@ TRIAL = 48*3600
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS access(chat INTEGER PRIMARY KEY,trial_end INTEGER,free INTEGER DEFAULT 0,
  reminded INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS expiry_notice(chat INTEGER PRIMARY KEY, ended INTEGER);
 CREATE TABLE IF NOT EXISTS invoices(token TEXT PRIMARY KEY,chat INTEGER,payer INTEGER,created INTEGER,
  pending INTEGER DEFAULT 0, first_charge TEXT,canceled INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS group_invoices ON invoices(chat);
@@ -51,13 +53,34 @@ def due(bot):
     if not enabled():
         return
     now = int(time.time())
-    for chat,end in bot.db.execute("""SELECT chat,trial_end FROM access JOIN links USING(chat)
-          WHERE free=0 AND reminded=0 AND trial_end>? AND trial_end<=? LIMIT 10""",(now,now+21600)).fetchall():
-        if status(bot.db,chat)[0]!="trial":
+    rows = bot.db.execute("""WITH terms AS (
+        SELECT a.chat,a.reminded,max(a.trial_end,coalesce(
+            (SELECT max(expires) FROM invoices i JOIN receipts USING(token)
+             WHERE i.chat=a.chat AND refunded=0),0)) AS ends, coalesce(l.lang,'ru') AS lang
+        FROM access a JOIN links USING(chat) LEFT JOIN languages l ON l.uid=links.owner
+        WHERE a.free=0)
+        SELECT chat,ends,lang FROM terms LEFT JOIN expiry_notice USING(chat)
+        WHERE (ends<=? AND (ended IS NULL OR ended!=ends))
+           OR (ends>? AND ends<=? AND reminded=0)
+        ORDER BY ends LIMIT 10""",(now,now,now+21600)).fetchall()
+    for chat,end,lang in rows:
+        try:
+            if end<=now:
+                message = pick(lang,"Доступ приостановлен. Владелец может написать «Подписка».",
+                    "Доступ призупинено. Власник може написати «Підписка».",
+                    "Access paused. The group owner can use /plan.")
+                bot.send(chat,"🍬 "+message+" · 250 ⭐ / 30 "+pick(lang,"дней","днів","days"))
+            elif status(bot.db,chat)[0]=="trial":
+                label = pick(lang,"Пробный доступ до","Пробний доступ до","Trial until")
+                bot.send(chat,"⏳ "+label+" "+date(end)+" · 250 ⭐ / 30 "+pick(lang,"дней","днів","days"))
+        except Exception as exc:
+            logging.warning("Не удалось отправить напоминание · %s",type(exc).__name__)
             continue
-        bot.send(chat,"⏳ Пробный период заканчивается "+date(end)+". Подписка · 250 ⭐ за 30 дней.")
         with bot.db:
-            bot.db.execute("UPDATE access SET reminded=1 WHERE chat=?",(chat,))
+            if end<=now:
+                bot.db.execute("INSERT OR REPLACE INTO expiry_notice VALUES(?,?)",(chat,end))
+            else:
+                bot.db.execute("UPDATE access SET reminded=1 WHERE chat=?",(chat,))
 
 def date(ts):
     return datetime.fromtimestamp(ts,timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
@@ -157,8 +180,9 @@ def receipt(bot,msg):
         return
     with db:
         if refund:
-            db.execute("""INSERT INTO receipts VALUES(?,?,0,1) ON CONFLICT(charge)
-                DO UPDATE SET refunded=1 WHERE token=excluded.token""",(charge,token))
+            if not db.execute("""INSERT INTO receipts VALUES(?,?,0,1) ON CONFLICT(charge)
+                DO UPDATE SET refunded=1 WHERE token=excluded.token AND refunded=0""",(charge,token)).rowcount:
+                return
         else:
             if not db.execute("INSERT OR IGNORE INTO receipts VALUES(?,?,?,0)",(charge,token,expires)).rowcount:
                 return

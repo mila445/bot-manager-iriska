@@ -151,7 +151,7 @@ class Protection(Fixture):
     def test_ambiguous(self):
         self.send("Триггер слово | спам | бан")
         for uid,text,meta in ((2,"«спам»",{}),(4,"cпaм",{}),(5,"спам",{"quote":{"text":"x"}}),
-                              (6,"слово спам",{}),(7,"спам",{"forward_origin":{"type":"user"}}),
+                              (6,"слово спам",{"entities":[{"type":"blockquote"}]}),(7,"спам",{"forward_origin":{"type":"user"}}),
                               (8,"спам",{"entities":[{"type":"code"}]}),(9,"спам",{"has_protected_content":True})):
             self.send(text,uid,**meta)
         self.assertFalse(self.actions("banChatMember"))
