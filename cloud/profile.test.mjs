@@ -44,3 +44,20 @@ live('счёт наказаний не уменьшается от снятия'
  await f.send('Кто я',7,who);await settle(f)
  assert.match(f.last().text,/преды 1\b/i);assert.match(f.last().text,/муты 1\b/i);assert.doesNotMatch(f.last().text,/1\s*\/\s*3/)
 })
+live('полоска: длина, цвет и подпись',async()=>{
+ const {activity,cool}=await import('./activity.mjs')
+ const row=(c,n)=>c.repeat(n)+'⬜'.repeat(10-n)
+ for(const [heat,c,n,mood] of [[500,'🟩',10,'огонь чата'],[25,'🟩',8,'в ударе'],[10,'🟨',6,'на связи'],[2,'🟥',3,'затихает'],[0,'⬜',0,'спит']]){
+   const x=activity(heat,50);assert.equal(x.cells,n,String(heat));assert.equal(x.bar,row(c,n));assert.equal(x.mood[0],mood);assert.equal(x.mood.length,3)
+ }
+ assert.equal(cool(40,0),40);assert.equal(cool(40,3),20);assert.equal(cool(40,6),10)
+})
+live('полоска в профиле остывает, если человек молчит',async f=>{
+ setup(f);f.handle=photos(0)
+ const cells=()=>{const s=f.last().text.match(/[🟩🟨🟥⬜]{10}/u)?.[0];assert.ok(s,'нет полоски из 10 клеток');return [...s].filter(x=>x!=='⬜').length}
+ for(let i=0;i<30;i++){await f.send('сообщение '+i,7,who);await f.tick(5)}
+ await f.send('Кто я',7,who);await settle(f);const hot=cells()
+ await f.tick(7*86400);await f.send('Кто я',7,who);await settle(f);const mid=cells()
+ await f.tick(40*86400);await f.send('Кто я',7,who);await settle(f);const cold=cells()
+ assert.ok(hot>=7&&mid<hot&&cold<mid&&cold<=1,[hot,mid,cold].join())
+})
