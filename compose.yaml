@@ -1,0 +1,20 @@
+services:
+  iriska:
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      BOT_TOKEN: "${BOT_TOKEN:?Set BOT_TOKEN on the host}"
+      IRISKA_OWNER_ID: "${IRISKA_OWNER_ID:-}"
+      IRISKA_BILLING: "0"
+      IRISKA_DB: /data/iriska.sqlite3
+    volumes:
+      - iriska_data:/data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  iriska_data:
