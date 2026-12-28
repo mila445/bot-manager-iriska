@@ -1,3 +1,4 @@
+import {clear,enforce} from './clean.mjs'
 import {wizard,welcome,greeting} from './welcome.mjs'
 import {menu} from './menu.mjs'
 import {say} from './voice.mjs'
@@ -78,6 +79,8 @@ export async function execute(db,j){
    db.set('card:'+j.token,{...body,room:c,card:r.message_id,expires:now()+ttl,allowed:options.flat().map(x=>x[1])})
  }
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid}
+ if(j.block)return enforce(ctx)
+ if(cmd.cmd==='clean'&&chat<0)return clear(ctx)
  if(cmd.cmd==='home'||priv&&(m.data?.startsWith('w:')||m.chat_shared||['start','menu'].includes(cmd.cmd)&&db.get('wizard:'+actor)))return wizard(ctx)
  if(cmd.cmd==='greet'||m.data==='welcomeRules')return welcome(ctx)
  if(priv&&(cmd.cmd==='start'||cmd.cmd==='menu'||m.data?.startsWith('m:')))return menu(ctx)
@@ -303,6 +306,7 @@ export async function execute(db,j){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(item.rows)return clear(ctx,item,op)
    if(item.resign){
      db.del(k)
      if(op==='resign'&&level){

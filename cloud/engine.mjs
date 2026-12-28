@@ -1,3 +1,4 @@
+import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect} from './rules.mjs'
@@ -73,6 +74,10 @@ export class Engine {
    const start=Date.now()
    if(this.stats.day!==day()){
      this.stats={day:day(),worker:0,do:0,read:0,write:0,gb:0,notices:{}}
+     for(const {k,v} of this.exec("SELECT k,v FROM state WHERE k LIKE 'media:%'")){
+       const rows=JSON.parse(v).filter(x=>x[0]>now()-172800)
+       if(rows.length)this.set(k,rows);else this.del(k)
+     }
      this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
      this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now())
    }
@@ -141,6 +146,11 @@ export class Engine {
    const save=()=>{
      w.meter=Object.fromEntries(['worker','do','read','write','day','gb'].map(k=>[k,this.stats[k]]))
      this.set('window:'+chat,w)
+   }
+   if(chat<0&&!m.query&&(cfg.dest||cfg.joined==='home')){
+     const block=blocked(m,cfg)
+     if(block)return this.start({id,m,block})
+     if(enabled(cfg,'clean'))await remember(this,m)
    }
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
@@ -332,6 +342,10 @@ export class Engine {
  }
  async alarm(){
    await this.run({})
+   for(const [c,data] of this.media||[])if(data.dirty){
+     if(data.due<=now())flushMedia(this,c)
+     else await this.schedule(data.due)
+   }
    await this.cleanup()
    // Merge queued deletes synchronously before any Telegram call. The parent
    // owns all IDs across retries, including after eviction.
