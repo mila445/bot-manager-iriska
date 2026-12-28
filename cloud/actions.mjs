@@ -180,6 +180,8 @@ export async function execute(db,j){
    const policy=db.cfg(c)
    let {op,seconds=0}=task
    const warning=['warn','unwarn','resetwarns'].includes(op)
+   if(op==='warn'&&by&&rank(db,c,target)>=2)return m.query?undefined:await allowed(db,member,c,by,op,target)?
+     send(tr('Он в команде чата, предов не получает. Сначала «Снять».','Він у команді чату, преди не отримує. Спершу «Зняти».','A team member can’t be warned. Remove their rank first.')):undefined
    if(warning&&!beginWarning(ctx,task))return
    if(!working(policy)||!safe(target)&&!channel||channel&&target>=0)return
    if(env.BILLING==='1'&&env.SUPPORT&&!policy.free&&Math.max(policy.trial||0,policy.end||0)<=now())return

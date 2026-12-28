@@ -1,5 +1,5 @@
-// next/TASKS.md, часть Ж. Не менять. Запуск: node --test next/*.test.mjs
-import {live,assert} from '../cloud/live.mjs'
+// done/0.7.md, часть Ж. Не менять. Запуск: node --test cloud/roster.test.mjs
+import {live,assert} from './live.mjs'
 const settle=async f=>{for(let i=0;i<8;i++)await f.tick(2)}
 const kun={from:{id:1,is_bot:false,first_name:'Кун'}}
 const ranks={3:{n:5,name:'Оля'},4:{n:3,name:'Макс'},5:{n:1,name:'Шут'}}
