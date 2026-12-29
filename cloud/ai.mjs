@@ -70,7 +70,7 @@ export function parseAI(type,result){
    const raw=result?.response??result?.choices?.[0]?.message?.content??result
    // Модель часто заворачивает JSON в ```json. Это верный ответ, а не сбой.
    const o=typeof raw==='string'&&type!=='vision'?JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,'')):raw
-   if(type==='vision')return ['porn','safe'].includes(raw)?raw:'review'
+   if(type==='vision')return ['porn','safe','review'].includes(raw)?raw:'error'
    if(type==='fight')return o&&Object.keys(o).length===2&&['attack','stop','laugh','neutral'].includes(o.reaction)&&Number.isFinite(o.confidence)&&o.confidence>=0&&o.confidence<=1?o:null
    if(type==='judge')return o&&['allow','delete','warn','mute','ban'].includes(o.action)&&typeof o.why==='string'?{action:o.action,sure:+o.sure||0,why:o.why.slice(0,160)}:null
    if(type==='talk')return o&&Object.keys(o).length===2&&['chat','summary','mute','kick','ban','warns'].includes(o.intent)&&typeof o.answer==='string'&&o.answer.length<=600?o:null

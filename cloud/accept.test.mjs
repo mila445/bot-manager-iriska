@@ -121,9 +121,9 @@ test('сито зовёт ИИ на прямую грубость ответом
  for(const text of ['природа красивая','ну что, пошли?','скукота','купил машину'])assert.ok(!screen({text,reply_to_message:{from:{id:2}}}),text)
 })
 
-test('стикер: ответ «Safe for…» это safe, непонятный ответ это review',async()=>{
+test('стикер: ответ «Safe for…» это safe, непонятный ответ не считается',async()=>{
  const net=async url=>String(url).includes('/getFile')?Response.json({ok:true,result:{file_path:'a.webp',file_size:16}}):new Response(new TextEncoder().encode('RIFF0000WEBP0000'))
- for(const [say,want] of [['safe for','safe'],['Safe.','safe'],['porn','porn'],['I am not sure','review'],['','review']])
+ for(const [say,want] of [['safe for','safe'],['Safe.','safe'],['porn','porn'],['review','review'],['I am not sure','error'],['','error']])
    assert.equal(await vision({BOT_TOKEN:'x',AI:{run:async()=>({response:say})}},{file:'f'},net),want,say)
 })
 
