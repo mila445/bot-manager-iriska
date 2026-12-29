@@ -23,10 +23,10 @@ export function learn(db,c,lesson,{target,op,seconds=0,reason='',by}){
 }
 // Мусорка: админы сами пересылают нарушителей и пишут рядом, что сделали. Комментарий к пересылке
 // Telegram присылает ДО неё, а обычную подпись – после, поэтому понимаем оба порядка.
-const verbs=[['ban',/(?<!\p{L})(?:за)?бан(?!к|а?н|д)|(?<!\p{L})(?:в )?чс(?!\p{L})|(?<![\p{L}])ban(?:ned)?(?!\p{L})/iu],['kick',/(?<!\p{L})(?:кик|кік|выгнал|вигнал|kick)/iu],
- ['mute',/(?<!\p{L})(?:за)?(?:мут|мьют|м'ют)|(?<!\p{L})mute/iu],['warn',/(?<!\p{L})(?:пред(?!лож|лаг|став|ме|ел)|варн|предупр|поперед|warn)/iu],['delete',/(?<!\p{L})(?:удал|видал)/iu]]
+const verbs=[['ban',/(?<!\p{L})(?:за)?бан(?!к|а?н|д)|(?<!\p{L})(?:в )?чс(?!\p{L})|(?<![\p{L}])ban(?:ned)?(?!\p{L})|(?<!\p{L})(?:заблок|забанен)/iu],['kick',/(?<!\p{L})(?:кик|кік|выгнал|вигнал|kick|исключ[её]н|виключен)/iu],
+ ['mute',/(?<!\p{L})(?:за)?(?:мут|мьют|м'ют)|(?<!\p{L})mute|(?<!\p{L})(?:ограничен|обмежен)|🔇/iu],['warn',/(?<!\p{L})(?:пред(?!лож|лаг|став|ме|ел)|варн|предупр|поперед|warn)/iu],['delete',/(?<!\p{L})(?:удал|видал)/iu]]
 export function note(text='',bot){
- if(/(?<!\p{L})(?:раз(?:бан|мут)|роз(?:бан|мут)|сня[лт]|зня[лт]|un(?:ban|mute|warn))/iu.test(text))return
+ if(/(?<!\p{L})(?:раз(?:бан|мут)|роз(?:бан|мут)|сня[лт]|зня[лт]|un(?:ban|mute|warn)|не ограничен|не обмежен|разблок|розблок|🔊)/iu.test(text)||/🔊/u.test(text))return
  const act=verbs.find(([,re])=>re.test(text))?.[0]
  const d=text.match(/(\d{1,4})\s*(мин|хв|м(?!\p{L})|час|ч(?!\p{L})|годин|год(?!\p{L})|д(?!\p{L})|дн|день|дня|сут|доб|нед|тиж|мес|міс)\p{L}*/iu)
  const unit=d&&(/^(?:мин|хв|м$)/i.test(d[2])?60:/^(?:ч|год)/i.test(d[2])?3600:/^(?:нед|тиж)/i.test(d[2])?604800:/^(?:мес|міс)/i.test(d[2])?2592000:86400)
@@ -61,17 +61,25 @@ export function dump(db,rooms,m){
  }
  const k=rk+':'+by,s=load(k)
  s.end=time+600
- if(o){
-   if(o.sender_user?.is_bot||o.type==='channel'&&!m.text&&!m.caption)return
-   const u=o.sender_user||{first_name:o.sender_user_name}
-   const lesson=snapshot({...m,from:u})
+ // Админ пересылает запись Group Help, а нарушение прикладывает своим скриншотом.
+ const shot=!o&&m.photo?.length,record=o?.sender_user?.is_bot
+ if(o&&!record||shot){
+   if(o?.type==='channel'&&!m.text&&!m.caption)return
+   const u=shot?{}:o.sender_user||{first_name:o.sender_user_name}
+   const lesson=snapshot(shot?{photo:m.photo,from:{}}:{...m,from:u})
    if(!lesson)return
-   const said=s.before&&time-s.before.at<=(s.before.used?10:s.before.act?120:5)?s.before:null
+   const said=s.before&&time-s.before.at<=(s.before.used?10:s.before.act?180:5)?s.before:null
    // Одна подпись на пачку пересылок подряд, но не на следующий случай.
    if(said){said.used=true;said.at=time}
-   learn(db,c,lesson,{target:0,op:said?.act||'punished',seconds:said?.secs||0,reason:said?.why||'',by})
-   if(!said?.act){
-     const f={id:db.exec('SELECT MAX(rowid) id FROM lessons')[0].id,u:u.id,n:u.first_name,l:u.username,at:time}
+   const own=shot&&m.caption&&note(m.caption.slice(0,200))||null
+   learn(db,c,lesson,{target:0,op:own?.act||said?.act||'punished',seconds:own?.act?own.secs:said?.secs||0,reason:own?.why||said?.why||'',by})
+   const {id}=db.exec('SELECT MAX(rowid) id FROM lessons')[0]
+   if(shot){
+     const file=(m.photo.findLast(p=>!(p.file_size>600000))||m.photo[0]).file_id
+     db.set('shots',[...db.get('shots',[]),{id,c,file}].slice(-30))
+   }
+   if(!own?.act&&!said?.act){
+     const f={id,u:u.id,n:u.first_name,l:u.username,at:time}
      const x=pick(shared.notes,x=>about(x,f))||pick(shared.notes,x=>time-x.at<=60)
      if(x)apply(f.id,x)
      else{
@@ -82,7 +90,7 @@ export function dump(db,rooms,m){
    const names=db.get('names:'+c,{}),name=anon?'Аноним':m.from.first_name
    if(name&&names[by]!==name)db.set('names:'+c,{...names,[by]:name})
  }else{
-   const x=(m.text||'').length<=200&&m.text&&note(m.text)
+   const text=m.text||m.caption||'',x=record?note(text.slice(0,500),true):!o&&text.length<=200&&text&&note(text)
    if(!x||!x.act&&!x.why)return
    if(!s.open.length)s.before={...x,at:time}
    else{
@@ -121,6 +129,13 @@ const DAILY=80
 // Берёт один необдуманный пример. Решения админа модель не видит, иначе она просто соглашается.
 export function ponder(db){
  if(!db.env.AI||now()-(db.thought||0)<20||(db.stats.judge||0)>=DAILY)return
+ const shots=db.get('shots',[])
+ if(shots.length&&(db.stats.shots||0)<40&&(db.stats.mod||0)<5000){
+   const [{id,file},...rest]=shots
+   db.set('shots',rest);db.thought=now()
+   db.stats.shots=(db.stats.shots||0)+1;db.stats.mod=(db.stats.mod||0)+15;db.set('day',db.stats)
+   return {type:'shot',id,data:{file}}
+ }
  const row=db.exec("SELECT l.rowid id,l.c,l.act,l.why,l.x,v.own,v.tries FROM verdicts v JOIN lessons l ON l.rowid=v.id WHERE v.v IS NULL AND v.tries<4 AND (l.act<>'punished' OR l.at<?) ORDER BY l.at DESC LIMIT 1",now()-600)[0]
  if(!row){db.thought=now()+280;return}
  const cfg=db.cfg(row.c)
@@ -133,6 +148,14 @@ export function ponder(db){
  db.thought=now();db.stats.judge=(db.stats.judge||0)+1;db.set('day',db.stats)
  db.exec('UPDATE verdicts SET tries=tries+1 WHERE id=?',row.id)
  return {type:'judge',id:row.id,data}
+}
+// Прочитали скриншот: текст без имён и номеров идёт в пример и на обдумывание.
+export function seen(db,id,text){
+ const row=db.exec('SELECT x,kind FROM lessons WHERE rowid=?',id)[0]
+ if(!text||!row||row.x)return
+ if(minor(text)){db.exec('DELETE FROM lessons WHERE rowid=?',id);orphans(db);return}
+ db.exec('UPDATE lessons SET x=? WHERE rowid=?',redact(text).slice(0,240),id)
+ db.exec('UPDATE verdicts SET v=NULL,own=NULL,tries=0 WHERE id=?',id);db.thought=0
 }
 export function judged(db,id,result){
  if(!result)return

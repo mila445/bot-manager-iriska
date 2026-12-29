@@ -18,7 +18,7 @@ import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather,departed} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect,splitLegacyWords} from './rules.mjs'
-import {snapshot,tidy,dump,ponder,judged} from './lessons.mjs'
+import {snapshot,tidy,dump,ponder,judged,seen} from './lessons.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
 const short=['help','settings','staff','plan','language','rp']
@@ -135,7 +135,7 @@ export class Engine {
        this.persist(job)
        return await this.work(job)
      }
-     if(x.judged!==undefined)return judged(this,x.judged,x.result)
+     if(x.judged!==undefined)return x.shot?seen(this,x.judged,x.result):judged(this,x.judged,x.result)
      if(!x.update)return
      this.stats.worker++
      // Ничего срочного – обдумать один пример из учёбы.

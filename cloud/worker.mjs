@@ -1,5 +1,5 @@
 import {world} from './ask.mjs'
-import {vision} from './stickers.mjs'
+import {vision,readShot} from './stickers.mjs'
 import {setup} from "./setup.mjs"
 import {importState} from './import.mjs'
 import {Engine} from './engine.mjs'
@@ -26,7 +26,8 @@ export default {
    const res=await run({update,url:req.url})
    if(!res.ok)return new Response('',{status:503})
    const task=await res.json()
-   if(task?.type==='judge')ctx.waitUntil((async()=>run({judged:task.id,result:await infer(env.AI,'judge',task.data,undefined,20000)}))())
+   if(task?.type==='shot')ctx.waitUntil((async()=>run({judged:task.id,shot:true,result:await readShot(env,task.data)}))())
+   else if(task?.type==='judge')ctx.waitUntil((async()=>run({judged:task.id,result:await infer(env.AI,'judge',task.data,undefined,20000)}))())
    else if(task?.type)ctx.waitUntil((async()=>{
      const result=task.type==='world'?await world(env.AI,task.data):task.type==='vision'?await vision(env,task.data):await infer(env.AI,task.type,task.data)
      await run({finish:update.update_id,result})
