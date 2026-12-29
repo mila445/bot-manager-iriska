@@ -5,13 +5,34 @@ import {features,enabled} from './features.mjs'
 import {creator,rank} from './ranks.mjs'
 import {say} from './voice.mjs'
 import {escape,languages} from './menu.mjs'
-export const greeting=(cfg,names,tr)=>escape((cfg.welcome||tr('Привет, малыш, добро пожаловать в чат','Привіт, малюче, ласкаво просимо до чату',
-  'Hey there, welcome to the chat!')).replace(/\{(имя|чат)\}/g,(_,k)=>k==='имя'?names:cfg.title||'💬').slice(0,4000))
+import {person} from './person.mjs'
+export function greeting(cfg,users,tr){
+ const label=u=>u.first_name?.replace(/[\p{Cf}\p{Cc}\p{Z}\p{M}⠀ㅤ]/gu,'')?u.first_name:
+   u.username?'@'+u.username:tr('новичок','новачок','newcomer')
+ const names=Array.isArray(users)?users.slice(0,5).map(u=>person(u.id,label(u))).join(', ')+
+   (users.length>5?tr(' и ещё ',' і ще ',' and ')+(users.length-5)+tr('','',' more'):''):escape(users)
+ let text=cfg.welcome||tr('Привет, {имя}! Добро пожаловать в «{чат}»','Привіт, {имя}! Вітаємо в «{чат}»','Hello, {имя}! Welcome to “{чат}”')
+ if(!text.includes('{имя}'))text='{имя}, '+text
+ const html=escape(text).replace(/\{(имя|чат)\}/g,(_,k)=>k==='имя'?names:escape(cfg.title||tr('наш чат','наш чат','our chat')))
+ return html.length<4000?html:names+', '+escape(text.replace(/\{(имя|чат)\}/g,''))
+}
+export function departed(db,c,id){
+ const k='joins:'+c,g=db.get(k)
+ if(!g?.names[id])return
+ delete g.names[id]
+ if(g.order)g.order=g.order.filter(x=>x!==id)
+ if(Object.keys(g.names).length)db.set(k,g)
+ else db.del(k)
+}
 export async function gather(db,action,raid){
  const {m,id}=action,c=m.chat.id,k='joins:'+c,now=Math.floor(Date.now()/1000)
  const group=db.get(k,{id,names:{}})
  if(raid){db.del(k);return}
- for(const u of m.new_chat_members)if(!u.is_bot&&Object.keys(group.names).length<100)group.names[u.id]=(u.first_name||'👋').slice(0,32)
+ group.order??=Object.keys(group.names).map(Number)
+ for(const {id,is_bot,first_name,username} of m.new_chat_members)if(!is_bot&&!group.names[id]){
+   group.names[id]={id,first_name,username}
+   group.order.push(id)
+ }
  if(!Object.keys(group.names).length)return
  db.set(k,group)
  if(group.id===id){
@@ -28,7 +49,7 @@ export async function welcome(ctx){
    if(cfg.lastGreeting){
      try{await call('deleteMessages',{chat_id:chat,message_ids:[cfg.lastGreeting]})}catch(e){if(!e.permanent)throw e}
    }
-   const result=await send(greeting(cfg,Object.values(group.names).join(', '),tr),enabled(cfg,'rules')&&parts(cfg).length?{parse_mode:'HTML',
+   const result=await send(greeting({...cfg,title:cfg.title||m.chat.title},(group.order||Object.keys(group.names)).map(id=>typeof group.names[id]==='string'?{id,first_name:group.names[id]}:group.names[id]),tr),enabled(cfg,'rules')&&parts(cfg).length?{parse_mode:'HTML',
      reply_markup:{inline_keyboard:[[{text:tr('Правила','Правила','Rules'),callback_data:'welcomeRules'}]]}}:{parse_mode:'HTML'})
    db.save(chat,{...db.cfg(chat),lastGreeting:result.message_id})
    db.del(k)

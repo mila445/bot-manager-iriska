@@ -181,7 +181,7 @@ export async function menu(ctx){
      if(write&&['rules','words','welcome'].includes(key)){
        if(cmd.cmd==='input'&&key==='welcome'){
          cfg.welcome=m.text.slice(0,500);db.save(c,cfg)
-         body+='\n'+greeting(cfg,m.from.first_name||'👋',tr)
+
        }
        if(cmd.cmd==='input'&&key==='words'){
          const updated=config(policy,'trigger word | '+m.text.replaceAll('|','')+' | review')
@@ -203,8 +203,8 @@ export async function menu(ctx){
          j.nextInput={key,c,end:time+600}
          body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
        }
-       if(!j.pendingRules)body+='\n'+escape(key==='welcome'?cfg.welcome||tr('Привет, малыш, добро пожаловать в чат','Привіт, малюче, ласкаво просимо до чату',
-         'Hey there, welcome to the chat!'):key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ')||'—')
+       if(key==='welcome')body+='\n'+tr('{имя} — упоминание, {чат} — название. Так увидит чат:','{имя} — згадка, {чат} — назва. Вигляд у чаті:','{имя} mentions the newcomer, {чат} is the group name. Preview:')+'\n'+greeting(cfg,tr('Лис','Лис','Fox'),tr)
+       else if(!j.pendingRules)body+='\n'+escape(key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ')||'—')
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(write&&key==='log')rows.push([b(tr('Выбрать журнал','Обрати журнал','Choose log'),'log.pick')])

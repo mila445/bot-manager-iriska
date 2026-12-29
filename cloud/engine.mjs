@@ -13,7 +13,7 @@ import {screen} from './sieve.mjs'
 import {count,flushTop,checkpoint} from './top.mjs'
 import {register} from './reports.mjs'
 import {remember,blocked,flushMedia} from './clean.mjs'
-import {gather} from './welcome.mjs'
+import {gather,departed} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect} from './rules.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
@@ -165,6 +165,7 @@ export class Engine {
    }
    if(q)return this.start({id,checkout:q})
    if(u.chat_member&&['kicked','left'].includes(u.chat_member.new_chat_member.status)){
+     departed(this,u.chat_member.chat.id,u.chat_member.new_chat_member.user.id)
      rememberWriter(this,u.chat_member.chat.id,u.chat_member.new_chat_member.user,true)
    }
    if(!m?.chat)return
@@ -273,6 +274,7 @@ export class Engine {
    }
    if(cmd)return this.start(action)
    if(chat===uid&&t&&!m.edited&&!m.forward_origin)return this.start({id,m,cmd:{cmd:'menu'}})
+   if(m.left_chat_member)departed(this,chat,m.left_chat_member.id)
    if(active&&m.left_chat_member)rememberWriter(this,chat,m.left_chat_member,true)
    if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return
    if(!active||(!uid&&!m.sender_chat))return
