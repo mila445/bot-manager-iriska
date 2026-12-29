@@ -198,7 +198,7 @@ const extra={
  adult:['🔞 РП 18+|🔞 РП 18+|🔞 RP 18+','Режим для взрослых групп. Ответы видит весь чат.|Режим для дорослих груп. Відповіді бачить весь чат.|For adult groups. Everyone sees the replies.',
  'Включает только создатель группы.|Вмикає лише творець групи.|Only the Telegram group owner can enable this.'],
  ask:['🍬 Вопросы Ириске|🍬 Питання Ірисці|🍬 Ask Iriska','Позови меня по имени. Спрашивай о времени или погоде.|Поклич мене на ім’я. Запитай про час або погоду.|Use my name. Ask about the time or the weather.',
- 'Для прогноза укажи город.|Для прогнозу вкажи місто.|Include a city for the forecast.'],
+ 'Для прогноза укажи город. Ответом: Ириска, он поёт?|Для прогнозу вкажи місто. У відповідь: Іриско, він співає?|Include a city for the forecast. Reply with Iriska, does @fox sing?'],
  draw:['🎁 Розыгрыши|🎁 Розіграші|🎁 Giveaways','Укажи срок, число победителей и приз. Участники жмут кнопку.|Вкажи термін, число переможців і приз. Учасники тиснуть кнопку.|Give a duration, winner count and prize. Members tap to enter.',
  'Приз передаёт организатор.|Приз передає організатор.|The organiser delivers the prize.'],
  notes:['📝 Заметки|📝 Нотатки|📝 Notes','Сохрани текст под названием. Потом его можно вызвать по имени.|Збережи текст під назвою. Знайди його за назвою.|Save text under a title. Recall it by name.',

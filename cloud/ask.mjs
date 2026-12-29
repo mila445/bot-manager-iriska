@@ -1,3 +1,5 @@
+import {about,verdict,joke} from './odds.mjs'
+import {enabled} from './features.mjs'
 import {person,linked,escape} from './person.mjs'
 import {rp} from './catalog.mjs'
 import {models} from './ai.mjs'
@@ -6,7 +8,7 @@ export const addressed=t=>name.test(t)
 const now=()=>Math.floor(Date.now()/1000)
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const random=()=>Math.floor(Math.random()*101)+'%'
-const forbidden=/болен|больн|болеет|хвор|болез|диагноз|діагноз|рак(?:ом)?\s*$|вич|віл|умр|помр|смерт|сдох|умер|помер|национа|націона|рас[аы]|этнос|русск|укра[иї]н|евре|євре|немец|мусульм|христиан|християн|иуде|вероиспов|верит в|віри|вера|религ|реліг|атеи|ориентац|орієнтац|гей|лесби|лесбі|гомосек|убий|убив|убил|вбив|преступ|злочин|украл|вору|вор(?:\s|$)|наркот|дете|дети|дит|діт|реб[её]н|малолет|малоліт|несоверш|школьни|школяр|child|kids?|minor|sick|illness|cancer|death|die\b|dead|race\b|nationality|religion|muslim|christian|gay|lesbian|orientation|murder|crime|criminal|thief|stole/iu
+const forbidden=/болен|больн|болеет|хвор|болез|диагноз|діагноз|рак(?:ом)?\s*$|вич|віл|умр|помр|смерт|сдох|умер|помер|национа|націона|рас[аы]|этнос|русск|укра[иї]н|евре|євре|немец|мусульм|христиан|християн|иуде|вероиспов|верит в|віри|вера|религ|реліг|атеи|ориентац|орієнтац|гей|лесби|лесбі|гомосек|убий|убив|убил|вбив|преступ|злочин|наркот|дете|дети|дит|діт|реб[её]н|малолет|малоліт|несоверш|школьни|школяр|child|kids?|minor|sick|illness|cancer|death|die\b|dead|race\b|nationality|religion|muslim|christian|gay|lesbian|orientation|murder|crime|criminal|thief|stole/iu
 const adult=Object.entries(rp).filter(([,v])=>v[0]).map(([k])=>k)
 const pronouns={я:'ты',меня:'тебя',мне:'тебе',мной:'тобой',мною:'тобою',мой:'твой',моя:'твоя',мое:'твоё',моё:'твоё',мои:'твои',
  мою:'твою',моего:'твоего',моей:'твоей',моих:'твоих',моим:'твоим',мене:'тебе',мені:'тобі',мій:'твій',мої:'твої',
@@ -16,9 +18,19 @@ function clean(t,uk){
   .replace(/^(?:там|тут|здесь|тутечки|here|there)\s+/iu,'').replace(/@/g,'').trim().slice(0,100)
   .replace(/\p{L}+/gu,s=>uk&&s.toLowerCase()==='я'?'ти':pronouns[s.toLowerCase()]||s)
 }
-export function question(t,cfg){
+function forbiddenQuestion(q,cfg){
+ const t=q.normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu,'')
+ const compact=t.replace(/[^\p{L}\d]/gu,'')
+ if(/педоф|педаф|педофіл|насильник|ґвалт|гвалт|изнасил|домогат|растлил|pedoph|paedoph|rapist|rape[ds]?|molest|убейсебя|убийсебя|вбийсебе|суицид|суїцид|повесься|повісься|вскройвены|покончи.*собой|kill(?:your|him|her)self|suicide|kys/.test(compact))return true
+ const sexual=/секс|порно|трах|интим|інтим|нюдс|еб[аёу]|эрот|ерот|минет|мінет|sex|porn|fuck|nudes|blowjob/.test(compact)||adult.some(x=>t.includes(x))
+ if(sexual&&/реб[её]н|дет[иея]|дит|діт|малолет|малоліт|несоверш|неповноліт|школ|дівчинк|девочк|мальчик|хлопчик|child|kid|minor|underage|teen|(?:1[0-7]|[1-9])(?:лет|рок|year|yo)/.test(compact))return true
+ return !enabled(cfg,'adult')&&(forbidden.test(t)||sexual||/бля|хуй|хуя|пизд|їба|shit|спид|снід|віруюч|верующ|мусуль|іслам|ислам|нация|нація|jewish|russian|ukrainian/.test(t))
+}
+export function question(t,cfg,m,db){
  if(!addressed(t))return
  const q=t.replace(name,' ').replace(/^[\s,!:—-]+|[\s?,!.]+$/gu,'').trim()
+ const personQuestion=m&&!/^(кто|хто|who)(?!\p{L})/iu.test(q)&&about(q,m,db)
+ if(personQuestion)return forbiddenQuestion(q,cfg)?{kind:'refuse',personal:true}:personQuestion
  const weather=/погод|дожд|дощ|weather|rain\b/iu.test(q)
  const clock=/сколько времени|который час|котра година|скільки часу|what time/iu.test(q)
  if(weather||clock){
@@ -31,8 +43,7 @@ export function question(t,cfg){
  const probability=/вероятност|ймовірніст|імовірніст|сколько процент|скільки відсотк|probability|how likely|what chance/iu.test(q)
  if(!who&&!probability)return
  if(who&&/^(?:тако[йе]|такая|такие|это|этот|эта|эти|ты|такий|така|такі|це|цей|ти|is|are|was|am i)(?!\p{L})/iu.test(who[2]))return
- const lower=q.toLowerCase()
- if(forbidden.test(q)||!cfg.adult&&(adult.some(x=>lower.includes(x))||/секс|порно|трах|sex\b|porn/iu.test(q)))return {kind:'refuse'}
+ if(forbiddenQuestion(q,cfg))return {kind:'refuse'}
  if(probability)return {kind:'probability'}
  return {kind:'who',phrase:clean(who[2],who[1].toLowerCase()==='хто'||cfg.lang==='uk')}
 }
@@ -92,7 +103,8 @@ async function nominative(ai,word,lang){
  }catch{return plain}finally{clearTimeout(timer)} // ИИ недоступен – ищем как написано
 }
 // Worker only. Never send the message, history or author to the city model.
-export async function world(ai,{q,lang,place}){
+export async function world(ai,{q,lang,place,wit}){
+ if(wit)return joke(ai,wit)
  const json=async(host,path,params)=>{
    const res=await fetch('https://'+host+'.open-meteo.com/v1/'+path+'?'+new URLSearchParams(params),{signal:AbortSignal.timeout(3000)})
    if(!res.ok)throw Error('weather')
@@ -141,6 +153,8 @@ export function cacheWorld(db,j,result){
 const deg=x=>(Math.round(x)>0?'+':'')+Math.round(x)+'°'
 function answer({db,j,chat,tr,lang}){
  const q=j.ask
+ if(q.kind==='hint')return tr('Ответь на сообщение человека или добавь @имя','Дай відповідь на повідомлення або додай @ім’я','Reply to a message or add @username')
+ if(q.kind==='about')return verdict(q,tr,j.result)
  if(!['time','weather'].includes(q.kind))return guess(db,chat,q,tr)
  if(!q.city&&q.kind==='weather')return tr('В каком городе?','У якому місті?','Which city?')
  const {place,weather}=j.result||{}
@@ -167,5 +181,5 @@ export function respond(ctx){
  const {j,tr,send}=ctx
  try{j.answer??=answer(ctx)}
  catch{j.answer=tr('Не достучалась до погоды, спроси позже.','Не отримала прогноз, спитай пізніше.','Couldn’t reach the forecast. Try again later.')}
- return j.ask.kind==='who'?send('',linked(j.answer)):send(j.answer)
+ return ['who','about'].includes(j.ask.kind)?send('',linked(j.answer)):send(j.answer)
 }

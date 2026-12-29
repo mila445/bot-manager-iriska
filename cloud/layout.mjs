@@ -38,7 +38,7 @@ export function layout(method,p,j){
    const rows=p.reply_markup.inline_keyboard.map(row=>row.map(b=>({...b,text:compact(b.text)})))
    p={...p,reply_markup:{...p.reply_markup,inline_keyboard:rows}}
  }
- if(j.cmd?.cmd==='play'||j.cmd?.cmd==='greet'||j.cmd?.cmd==='post'||j.cmd?.cmd==='draft'||j.hit?.action?.startsWith('reply '))return p
+ if(j.ask?.kind==='about'||j.cmd?.cmd==='play'||j.cmd?.cmd==='greet'||j.cmd?.cmd==='post'||j.cmd?.cmd==='draft'||j.hit?.action?.startsWith('reply '))return p
  const field=p.caption?'caption':'text'
  if(!p[field])return p
  if(p.parse_mode==='HTML')return {...p,[field]:html(p[field])}

@@ -1,3 +1,4 @@
+import {request} from './odds.mjs'
 import {mode} from './danger.mjs'
 import {collect} from './rulebook.mjs'
 import {permitted} from './features.mjs'
@@ -316,19 +317,19 @@ export class Engine {
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
    if(named&&!permitted(this,chat,uid,{cmd:'ask'},cfg))return
-   const ask=named&&question(t,cfg)
+   const ask=named&&!hit&&question(t,cfg,m,this)
    if(ask){
-     if(!this.limit(w,'ask:'+uid,5)||!this.limit(w,'ask',60,20))return
-     save()
+     if(!ask.personal&&!['about','hint'].includes(ask.kind)&&(!this.limit(w,'ask:'+uid,5)||!this.limit(w,'ask',60,20)))return
      action.ask=ask;action.ttl='talk';action.cmd={cmd:'ask'}
      action.m={chat:m.chat,from:{id:uid},message_id:m.message_id,message_thread_id:m.message_thread_id,date:m.date}
-     const data=prepare(this,action)
+     const data=ask.kind==='about'?request(this,action,m,w,cfg):prepare(this,action)
+     save()
      if(!data)return this.start(action)
      action.waiting='world';this.persist(action,5);await this.schedule(ts+5)
      return {type:'world',data}
    }
    action.pair=pair(this,m,cfg)
-   const type=action.pair?'fight':named?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
+   const type=action.pair?'fight':named&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
