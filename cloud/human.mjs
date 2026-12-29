@@ -173,7 +173,7 @@ export async function moderationCommand(ctx,actions){
  }
  if(!Number.isSafeInteger(target)||target<=0)return hint(ctx,tr('Ответь на сообщение участника.','Відповідай на повідомлення учасника.','Reply to a member.')+(cmd.cmd==='mute'?tr(' Пример · Мут 10 флуд',' Приклад · Мут 10 флуд',' Example · Mute 10 flood'):''))
  const task={op:cmd.cmd,c:chat,by:actor,target,name:reply?.from?.first_name,id:reply?.message_id||m.message_id,
-   manual:m.message_id,thread:m.message_thread_id,reason:rest||'—'}
+   manual:m.message_id,thread:m.message_thread_id,reason:rest||'—',lesson:ctx.j.lesson}
  if(cmd.cmd==='mute'){
    const permanent=rest.match(/^(?:навсегда|назавжди|forever)(?:\s+(.+))?$/iu)
    const parsed=permanent?{reason:permanent[1]}:duration(rest||'15')

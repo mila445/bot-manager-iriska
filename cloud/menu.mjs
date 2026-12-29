@@ -1,3 +1,4 @@
+import {learnPanel} from './lessons.mjs'
 import {rankPanel} from './team.mjs'
 import {manualPage,release} from './manual.mjs'
 import {filters,toggle} from './filters.mjs'
@@ -148,6 +149,8 @@ export async function menu(ctx){
    body='<blockquote>'+ (f.key==='welcome'?greeting(cfg,tr('Лис','Лис','Fox'),tr):escape(demo(f,tr,cfg)))+'</blockquote>'
  }else if(path.startsWith('ranks.')&&path!=='ranks.more'&&level>=5&&c){
    ;({title,body,rows,back}=rankPanel(db,c,cfg,actor,path,b,tr))
+ }else if(/^learn(\.|$)/.test(path)&&level===6&&c){
+   ;({title,body,rows,back}=learnPanel(db,c,cfg,path.split('.')[1],b,tr,escape))
  }else if(path.startsWith('access')&&level===6&&c){
    ;({title,body,rows,back}=accessPanel(db,c,cfg,path,b,tr))
    if(path==='access')body=describe(sections.find(f=>f.key==='access'),tr,cfg)
@@ -281,6 +284,7 @@ export async function menu(ctx){
          cfg.adult?'rp.adult.off':'rp.adult.ask')])
      }
      if(write&&key==='ai'){
+       rows.push([b(tr('🎓 Учёба','🎓 Навчання','🎓 Learning'),'learn')])
        if(act==='abuse'){cfg.abuse=arg==='1';db.save(c,cfg)}
        rows.push([b((cfg.abuse?'✅ ':'○ ')+tr('Оскорбления','Образи','Insults'),'ai.abuse.'+Number(!cfg.abuse))])
      }

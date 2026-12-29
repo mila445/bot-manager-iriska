@@ -18,6 +18,7 @@ import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather,departed} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect,splitLegacyWords} from './rules.mjs'
+import {snapshot,tidy} from './lessons.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
 const short=['help','settings','staff','plan','language','rp']
@@ -43,6 +44,7 @@ export class Engine {
    this.sql=storage.sql
    for(const query of [
      'CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY,v TEXT) WITHOUT ROWID',
+     'CREATE TABLE IF NOT EXISTS lessons(c INTEGER,at INTEGER,u INTEGER,act TEXT,secs INTEGER,why TEXT,kind TEXT,x TEXT)',
      'CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,due INTEGER,body TEXT)',
      'CREATE TABLE IF NOT EXISTS done(id INTEGER PRIMARY KEY,stamp INTEGER)',
      'CREATE TABLE IF NOT EXISTS receipts(charge TEXT PRIMARY KEY,v TEXT) WITHOUT ROWID'
@@ -108,6 +110,7 @@ export class Engine {
        const rows=JSON.parse(v).filter(x=>x[0]>now()-172800)
        if(rows.length)this.set(k,rows);else this.del(k)
      }
+     tidy(this)
      this.exec("DELETE FROM state WHERE (k LIKE 'report:%' AND json_extract(v,'$.end')<?) OR (k LIKE 'reports:%' AND json_extract(v,'$[#-1]')<?)",now(),now()-3600)
      this.exec("DELETE FROM state WHERE k LIKE 'fight:%' AND json_extract(v,'$.end')<?",now())
      this.exec("DELETE FROM state WHERE (k LIKE 'draft:%' OR k LIKE 'published:%' OR k LIKE 'input:%') AND json_extract(v,'$.end')<?",now())
@@ -411,6 +414,7 @@ export class Engine {
      if(j.cmd?.cmd==='stickerRule')j.stickerID=j.m.reply_to_message.sticker?.file_unique_id
      if(j.cmd?.cmd==='assign')j.name=j.m.reply_to_message.from?.first_name
      const r=j.m.reply_to_message
+     if(['mute','warn','kick','ban','delete','report'].includes(j.cmd?.cmd)&&r.chat?.id===j.m.chat.id&&!r.from?.is_bot&&!r.sender_chat)j.lesson=snapshot(r)
      j.m={...j.m,reply_to_message:{chat:{id:r.chat?.id},message_id:r.message_id,
        from:r.from&&{id:r.from.id,first_name:r.from.first_name,username:j.cmd?.nick&&r.from.username,is_bot:!!r.from.is_bot},sender_chat:r.sender_chat&&{id:r.sender_chat.id}}}
    }

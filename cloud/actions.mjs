@@ -1,3 +1,4 @@
+import {learn,unlearn} from './lessons.mjs'
 import {assist} from './manual.mjs'
 import {processWave,waveButton} from './wave.mjs'
 import {purgeLate} from './late.mjs'
@@ -278,6 +279,7 @@ export async function execute(db,j){
    }
    if(warning)completeWarning(ctx,task)
    record(db,j,c,target,op)
+   if(!j.applied&&by){if(undo)unlearn(db,c,target);else learn(db,c,task.lesson,{...task,op:task.op,seconds})}
    j.applied=true;db.persist(j)
    if(j.late||j.wave)return
    j.muted=op==='mute'&&!j.warning?.failed
@@ -385,6 +387,7 @@ export async function execute(db,j){
        db.set(k,{...JSON.parse(v),chat:next})
      }
      db.exec("UPDATE receipts SET v=json_set(v,'$.chat',?) WHERE json_extract(v,'$.chat')=?",next,chat)
+     db.exec('UPDATE lessons SET c=? WHERE c=?',next,chat)
      db.save(next,{...cfg,...db.cfg(next)});db.del('chat:'+chat);db.set('moved:'+chat,true)
    }
    return
@@ -562,6 +565,7 @@ export async function execute(db,j){
    bind(db,chat,dest)
    if(cfg.owner&&cfg.owner!==actor){
      delete cfg.policy;delete cfg.rulesText;delete cfg.rulebook;delete cfg.feedback;delete cfg.ai
+     db.exec('DELETE FROM lessons WHERE c=?',chat)
      cfg.adult=false;delete cfg.adultRequest
    }
    if(env.BILLING==='1')cfg.trial??=now()+172800

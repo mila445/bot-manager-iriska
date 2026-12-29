@@ -1,3 +1,4 @@
+import {learn} from './lessons.mjs'
 import {claim,current} from './danger.mjs'
 import {icon} from './style.mjs'
 import {person} from './person.mjs'
@@ -52,7 +53,7 @@ export async function callStaff(ctx,task,options={}){
  j.ttl='keep'
  const extra={parse_mode:'HTML'}
  if(task.id>0)extra.reply_parameters={message_id:task.id,allow_sending_without_reply:true}
- await card(chat,text,{staff:true,...options,text,task:{...task,logged:false},minutes,sample:j.sample},rows,3600,extra)
+ await card(chat,text,{staff:true,...options,text,task:{...task,logged:false},minutes,sample:j.sample,lesson:j.lesson||(j.type==='mod'&&j.sample&&!j.minor?{x:j.sample}:undefined)},rows,3600,extra)
 }
 export async function decide(ctx,item,op,k){
  const {db,j,actor,call,member,ack,moderate,remove,tr,m,card}=ctx
@@ -73,7 +74,7 @@ export async function decide(ctx,item,op,k){
  x.claim=j.id;db.set(k,x)
  await ack('✓')
  if(op==='ask'){
-   await card(c,tr('Подтвердить бан?','Підтвердити бан?','Confirm ban?'),{staff:true,section:item.section,alert:item.alert,actor,task:item.task,original:item.card},
+   await card(c,tr('Подтвердить бан?','Підтвердити бан?','Confirm ban?'),{staff:true,section:item.section,alert:item.alert,actor,task:{...item.task,lesson:item.lesson},lesson:item.lesson,original:item.card},
     [[[tr('Забанить','Забанити','Ban'),'yes'],[tr('Отмена','Скасувати','Cancel'),'skip']]])
  }else if(op==='wrong'){
    db.save(c,{...cfg,feedback:[...(cfg.feedback||[]),item.sample].slice(-20)})
@@ -83,9 +84,10 @@ export async function decide(ctx,item,op,k){
  }else if(op!=='skip'){
    if(op==='yes')op='ban'
    const reporters=item.report&&db.get(item.report)?.users.join(', ')
-   await moderate({...item.task,alert:item.alert,by:actor,op,seconds:op==='mute'?item.minutes*60:0,reporters,fromCall:true})
+   await moderate({...item.task,lesson:item.lesson,alert:item.alert,by:actor,op,seconds:op==='mute'?item.minutes*60:0,reporters,fromCall:true})
    if(!j.applied){delete x.claim;db.set(k,x);return}
  }
+ if(['skip','wrong'].includes(op)&&!item.original)learn(db,c,item.lesson,{target,op:'allow',by:actor})
  if(['skip','wrong','ask'].includes(op))await remove(item.room,[item.card])
  else{
    const label={mute:tr('Мут','Мут','Mute')+' '+item.minutes+tr(' мин',' хв',' min'),warn:tr('Пред','Пред','Warn'),
