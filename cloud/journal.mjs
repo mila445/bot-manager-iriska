@@ -63,7 +63,15 @@ export function bind(db,c,d){
    if(rest.length)db.set('dest:'+old,rest)
    else db.del('dest:'+old)
  }
- if(d)db.set('dest:'+d,[...new Set([...sources(db,d),c])])
+ if(d){
+   const room=db.cfg(d)
+   if(room.joined){
+     delete room.joined;db.save(d,room)
+     const wizard='wizard:'+db.cfg(c).owner
+     if(db.get(wizard)?.c===d)db.del(wizard)
+   }
+   db.set('dest:'+d,[...new Set([...sources(db,d),c])])
+ }
 }
 export function moveLog(db,c,next){
  const d=db.cfg(c).dest,list=sources(db,c)
@@ -71,7 +79,7 @@ export function moveLog(db,c,next){
  if(list.length){db.set('dest:'+next,list);db.del('dest:'+c)}
 }
 export async function linkProblem(db,c,d,actor,valid,tr){
- if(c===d||sources(db,c).length||working(db.cfg(d)))return tr('Для журнала нужна отдельная группа без своего журнала.','Потрібна окрема група без власного журналу.','Choose a separate group without its own log.')
+ if(c===d||sources(db,c).length||db.cfg(d).dest||db.cfg(d).owner&&db.cfg(d).owner!==actor)return tr('Для журнала нужна отдельная группа без своего журнала.','Потрібна окрема група без власного журналу.','Choose a separate group without its own log.')
  if(sources(db,d).some(x=>x!==c&&db.cfg(x).owner!==actor))return tr('Журнал занят чатом другого владельца.','Журнал належить чату іншого власника.','Another owner uses this log.')
  try{
    if(await valid(c,d,actor,true))return

@@ -37,6 +37,7 @@ export function readEmoji(m,cell){
 }
 export function design({db,m,cmd},path,tr,b,time){
  const [,act,key]=path.split('.')
+ if(act==='demo')return {title:tr('Пример','Приклад','Example'),body:tr('🟢 Лис · Модератор','🟢 Лис · Модератор','🟢 Fox · Moderator'),rows:[],back:'design'}
  const labels=[...rankTitles(tr),...tr('В чате|Давно не писал|Пред|Мут|Бан|Кик|Жалоба|Пусто|Тихо|Средне|Активно',
  'У чаті|Давно не пише|Пред|Мут|Бан|Кік|Скарга|Порожньо|Тихо|Середньо|Активно',
  'Recent|Quiet|Warning|Mute|Ban|Kick|Report|Empty|Low|Medium|High').split('|')]
@@ -66,5 +67,8 @@ export function design({db,m,cmd},path,tr,b,time){
  }
  if(draft)db.del('iconInput')
  const rows=keys.map((k,i)=>[icon(db,k,b(i===4?tr('Главный админ','Головний адмін','Head admin'):labels[i],'design.pick.'+k))])
- return {title,body:tr('Выбери знак для замены.','Обери знак для заміни.','Choose an icon to replace.'),rows,back:'main'}
+ return {title,body:tr(
+ 'Меняю значки рангов и событий.\nПосле сохранения заменю один знак.\nНовый знак увидят во всех чатах.\nСтарые сообщения не изменятся.\nВыбери знак, пришли эмодзи и нажми «Сохранить».',
+ 'Змінюю значки рангів і подій.\nПісля збереження заміню один знак.\nЙого побачать у всіх чатах.\nСтарі повідомлення не зміняться.\nОбери знак, надішли емодзі й натисни «Зберегти».',
+ 'Change rank and event icons.\nSaving replaces one icon.\nAll chats see it.\nOld messages stay unchanged.\nChoose an icon, send an emoji and tap Save.'),rows,back:'main'}
 }

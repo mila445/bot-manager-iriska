@@ -1,5 +1,5 @@
 import {lookup} from './manual.mjs'
-import {watch,arrivals} from './wave.mjs'
+import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
 import {request} from './odds.mjs'
 import {mode} from './danger.mjs'
@@ -213,7 +213,7 @@ export class Engine {
      this.set('window:'+chat,w)
    }
    if(overdue(m,cfg)&&!spared(this,m,cfg))return queueLate(this,id,m,cfg)
-   if(chat<0&&!m.query&&!m.edited&&enabled(cfg,'raid')&&!minor(t)&&await watch(this,id,m,cfg,w)){w.waveUntil=ts+60;return}
+   if(chat<0&&!m.query&&!m.edited&&enabled(cfg,'raid')&&!minor(t)&&await watch(this,id,m,cfg,w)){return}
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    const topic=!m.query&&!m.edited&&!m.forward_origin&&!m.sender_chat&&lookup(t)
    if(topic&&(chat===uid||working(cfg)&&permitted(this,chat,uid,{cmd:'help'},cfg)))return this.start({id,m,topic})
@@ -324,10 +324,10 @@ export class Engine {
      }
      return
    }
-   const hit=detect(m,m.new_chat_members?policy:{...policy,raid:undefined},w,m.date||ts)
+   const hit=detect(m,m.new_chat_members?policy:{...policy,externalRaid:true},w,m.date||ts)
    if(m.new_chat_members&&enabled(cfg,'raid')&&await arrivals(this,id,m,cfg,w,hit)){save();return}
    const counted=await count(this,cfg,m,cmd,hit)
-   if(m.new_chat_members&&enabled(cfg,'welcome'))await gather(this,action,hit?.raid||enabled(cfg,'raid')&&w.waveUntil>ts)
+   if(m.new_chat_members&&enabled(cfg,'welcome'))await gather(this,action,hit?.raid||enabled(cfg,'raid')&&raiding(this,chat,cfg))
    const actor=hit?.raid?0:m.sender_chat?.id||uid
    if(hit){
      action.hit=hit

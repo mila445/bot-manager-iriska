@@ -58,3 +58,40 @@ live('Обычная серия сохраняет одно доказатель
  assert.equal(f.list('forwardMessage').length,1)
  assert.match(f.list('editMessageText').at(-1)?.text,/6/)
 })
+live('Вступления вперемешку с беседой и перезапуском',async f=>{
+ setup(f)
+ for(let i=10;i<18;i++){
+   await f.send('',i,{new_chat_members:[{id:i}]})
+   await f.tick(1);await f.send('чай',21);f.reset()
+ }
+ await drain(f)
+ assert.equal(f.list('sendMessage').filter(x=>/Вступления · 8/.test(x.text)).length,1)
+})
+live('После сна внутри рейда приветствие молчит',async f=>{
+ setup(f);f.config({flags:{welcome:true}})
+ for(let i=10;i<18;i++)await f.send('Налетаем вместе',i)
+ f.reset();await f.send('',45,{new_chat_members:[{id:45,first_name:'Лис'}]})
+ await drain(f)
+ assert.ok(!f.list('sendMessage').some(x=>x.text.includes('Лис')))
+})
+live('Два рейда в общем журнале, отказ Telegram в удалении',async f=>{
+ f.e.set('dest:-1002',[-1001,-1003])
+ f.handle=(method,p)=>method==='deleteMessages'&&p.chat_id===-1003?{ok:false,error_code:403,description:'Forbidden'}:null
+ for(const c of [-1001,-1003]){
+   f.chat=c;setup(f);f.config({owner:1,dest:-1002,title:'Чай '+(-c)})
+   for(let i=10;i<18;i++)await f.send('Налетаем вместе',i)
+ }
+ f.reset();await drain(f)
+ const cards=f.list('sendMessage').filter(x=>x.chat_id===-1002)
+ assert.equal(cards.length,2)
+ assert.ok(cards.some(x=>/1003[\s\S]+Проверь права/.test(x.text)))
+ assert.equal(f.list('forwardMessage').length,2)
+})
+live('Администратор не дополняет семерых до порога',async f=>{
+ setup(f)
+ for(const i of [3,10,11,12,13,14,15,16])await f.send('Повторяю привет',i)
+ await f.tick(3);f.reset()
+ assert.equal(removed(f).length,0)
+ await f.send('Повторяю привет',17);await drain(f)
+ assert.equal(removed(f).length,8)
+})

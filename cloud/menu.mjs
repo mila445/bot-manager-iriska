@@ -165,7 +165,7 @@ export async function menu(ctx){
    }
    if(act==='toggle'){
      const on=arg==='1'
-     if(on&&configurable&&!policy[key]&&!cfg.previous?.[key]&&!cfg.wordAction)panelAct='first'
+     if(on&&configurable&&!policy[key]&&!cfg.previous?.[key]&&(key!=='words'||!cfg.wordAction))panelAct='first'
      toggle(cfg,key,on)
      if(key==='ai'){cfg.ai=on?'review':null;if(!on)cfg.abuse=false}
      db.save(c,cfg)
@@ -206,7 +206,14 @@ export async function menu(ctx){
        }
        if(cmd.cmd==='input'&&key==='words'){
          const updated=config(policy,'trigger word | '+m.text.replaceAll('|','')+' | review')
-         if(updated){updated.rules.at(-1)[2]=cfg.wordAction||'review';cfg.policy=updated;db.save(c,cfg)}
+         if(updated){
+           updated.rules.at(-1)[2]=cfg.wordAction||'review';cfg.policy=updated;db.save(c,cfg)
+           if(updated.rules.length===1&&!cfg.wordAction&&enabled(cfg,key)){
+             title=tr(...f.name)
+             body=describe(f,tr,cfg)+'\n'+tr('Что делать, когда поймаю?','Що робити, коли спіймаю?','What should I do when this happens?')
+             rows=filters(db,c,cfg,key,'first',arg,b,tr);back=key
+           }
+         }
          else{body+='\n⚠️';j.retryInput=true}
        }
        if(cmd.cmd==='input'&&key==='rules'){
@@ -225,9 +232,9 @@ export async function menu(ctx){
          body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
        }
        if(key==='welcome')body+='\n'+tr('{имя} — упоминание, {чат} — название. Так увидит чат:','{имя} — згадка, {чат} — назва. Вигляд у чаті:','{имя} mentions the newcomer, {чат} is the group name. Preview:')+'\n'+greeting(cfg,tr('Лис','Лис','Fox'),tr)
-       else if(!j.pendingRules)body+='\n'+escape(key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ')||'—')
-       if(key==='words'&&cmd.cmd==='input'&&!j.retryInput)body=describe(f,tr,cfg)+'\n'+escape(cfg.policy.rules.map(x=>x[1]).join(', ').slice(0,250))
-       rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
+       else if(!j.pendingRules&&back!==key)body+='\n'+escape(key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ').slice(0,300)||tr('Список пуст','Список порожній','Empty list'))
+       if(back!==key&&key==='words'&&cmd.cmd==='input'&&!j.retryInput)body=describe(f,tr,cfg)+'\n'+escape(cfg.policy.rules.map(x=>x[1]).join(', ').slice(0,250))
+       if(back!==key)rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(key==='log'&&cfg.dest){
        const list=sources(db,cfg.dest).filter(id=>rank(db,id,actor)>=5)
@@ -306,6 +313,7 @@ export async function menu(ctx){
      rows.push(nav,[main()])
    }else rows.push([main(),close])
  }
+ if(path==='design')rows.splice(-1,0,[b(tr('🧪 Пример','🧪 Приклад','🧪 Example'),'design.demo')])
  const extra={parse_mode:'HTML',reply_markup:{inline_keyboard:rows}},text='<b>'+title+'</b>\n'+body.trim()
  let mid=m.message_id
  if(m.query){

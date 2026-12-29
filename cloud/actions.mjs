@@ -228,7 +228,7 @@ export async function execute(db,j){
      if(!['delete','ban'].includes(op)||target===c||(await call('getChat',{chat_id:c})).linked_chat_id===target)return
    }else if(!j.applied){
      const a=await member(c,target)
-     if(a.user?.is_bot)return
+     if(a.user?.is_bot||j.wave&&op==='mute'&&a.status==='restricted')return
      task.name||=(m.from?.id===target&&m.from.first_name)||a.user?.first_name
      if(['creator','administrator'].includes(a.status))return by?send(tr('Он админ Telegram, сначала сними там','Спершу зніми права адміна Telegram','Remove their Telegram admin rights first')):undefined
      if(op==='ban'?!['member','restricted','left'].includes(a.status):

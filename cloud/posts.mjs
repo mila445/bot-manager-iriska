@@ -90,6 +90,13 @@ export async function posts(ctx,start=false){
  let text=''
  const preview=b(tr('👁 Предпросмотр','👁 Перегляд','👁 Preview'),'preview')
  if(step==='text')text=tr('Пришли текст поста. До 4096 знаков без медиа или 1024 с фото или видео.','Надішли текст. До 4096 знаків без медіа або 1024 з фото чи відео.','Send post text. Up to 4096 characters or 1024 with a photo or video.')
+ if(step==='text'){
+   text=op==='sample'?tr('📅 Встреча в субботу в 15:00','📅 Зустріч у суботу о 15:00','📅 Meet on Saturday at 15:00'):tr(
+    'Соберу пост с кнопками.\nОтправлю после подтверждения.\nВ выбранных чатах появится по одному посту.\nОстальные чаты его не увидят.\n',
+    'Створю допис із кнопками.\nНадішлю після підтвердження.\nВ обраних чатах з’явиться по одному допису.\nРешта чатів його не побачить.\n',
+    'Create a post with buttons.\nConfirm to publish.\nEach selected chat gets one post.\nOther chats receive nothing.\n')+text
+   rows.push([b(tr('🧪 Пример','🧪 Приклад','🧪 Example'),'sample')])
+ }
  if(step==='media'){
    text=tr('Добавь одно фото или видео. Подпись до 1024 знаков.','Додай одне фото чи відео. Підпис до 1024 знаків.','Add one photo or video. Caption limit is 1024.')
    rows.push([b(tr('Пропустить','Пропустити','Skip'),'next')])

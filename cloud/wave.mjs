@@ -50,6 +50,7 @@ export async function watch(db,id,m,cfg,w){
  for(const r of rows){
    if(x.seen.includes(r.id))continue
    x.seen.push(r.id)
+   if(!x.notice)(x.authors??={})[r.u]=r.at
    let a=x.people[r.u]
    if(!a){
      if(Object.keys(x.people).length>=500)continue
@@ -64,7 +65,10 @@ export async function watch(db,id,m,cfg,w){
  }
  x.seen=x.seen.slice(-1000)
  x.last=time
- if(!x.queue.length)return false
+ if(!x.queue.length){
+   if(!x.job&&!x.notice){db.del(k);db.waves.delete(id)}
+   return false
+ }
  if(db.get('joins:'+c))db.del('joins:'+c)
  await checkpoint(db,x)
  return true
@@ -88,6 +92,13 @@ async function checkpoint(db,x){
  }
  await db.waveWrites.get(x.id)
 }
+export function raiding(db,c,cfg){
+ const rows=db.exec("SELECT v FROM state WHERE k LIKE 'wave:%' AND json_extract(v,'$.c')=? AND json_extract(v,'$.last')>?",c,now()-60)
+ return rows.some(({v})=>{
+   const x=JSON.parse(v)
+   return !x.stop&&!x.pending&&x.version===(cfg.raidVersion||0)
+ })
+}
 export async function arrivals(db,id,m,cfg,w,hit){
  const c=m.chat.id,k='arrivals:'+c
  let x=wave(db,db.get(k)?.id)
@@ -96,7 +107,7 @@ export async function arrivals(db,id,m,cfg,w,hit){
    x=create(db,c,id,cfg,k);x.joins=[]
  }
  x.joins=[...new Set([...x.joins,...w.rows.filter(r=>r.j).map(r=>r.j)])].slice(-500)
- x.last=now();db.del('joins:'+c)
+ x.dirty=true;x.last=now();db.del('joins:'+c)
  await checkpoint(db,x)
  return true
 }
@@ -162,9 +173,17 @@ export async function processWave(ctx){
    if(members(x).some(u=>u<0))protectedIds.add((await call('getChat',{chat_id:c})).linked_chat_id)
    for(const u of members(x))if(protectedIds.has(u)||immune(db,c,u,cfg))x.people[u].exempt=true
    x.queue=x.queue.filter(([,u])=>!x.people[u].exempt)
-   if(!admins.some(a=>a.user?.id)&&members(x).length<=8){
+   if(!admins.some(a=>a.user?.id)){
      for(const u of members(x))if(u>0&&['administrator','creator'].includes((await member(c,u)).status))x.people[u].exempt=true
      x.queue=x.queue.filter(([,u])=>!x.people[u].exempt)
+   }
+   if(!x.notice&&x.authors){
+     const [limit,seconds]=cfg.policy.raid
+     const ids=Object.keys(x.authors).map(Number).filter(u=>x.last-x.authors[u]<seconds&&!protectedIds.has(u)&&!x.people[u]?.exempt&&!immune(db,c,u,cfg))
+     if(ids.length<limit){
+       x.job=null;x.pending=true;save(db,x);return
+     }
+     x.pending=false;delete x.authors
    }
    if(!members(x).length){x.job=null;save(db,x);return}
    if(!x.example&&x.queue.length&&live()){

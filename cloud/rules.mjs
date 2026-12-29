@@ -164,7 +164,7 @@ export function detect(m,cfg,window,ts){
  if(cfg.flood||cfg.spam||cfg.raid)rows.push({t:ts,u:uid,id:mid,fp,shape,album})
  if(hit)return hit
  for(const k of ['raid','spam','flood']){
-   if(!cfg[k]||k!=='flood'&&fp===null)continue
+   if(k==='raid'&&cfg.externalRaid||!cfg[k]||k!=='flood'&&fp===null)continue
    const [limit,seconds,action]=cfg[k],recent=rows.filter(x=>x.u&&ts-x.t<seconds&&(k==='raid'||x.u===uid))
    const same=recent.filter(x=>k==='flood'||x.fp===fp)
    if(k==='raid'){

@@ -1,4 +1,4 @@
-import {bind,linkProblem} from './journal.mjs'
+import {bind,linkProblem,sources} from './journal.mjs'
 import {parts,show} from './rulebook.mjs'
 import {permitted} from './features.mjs'
 import {settings} from './warnings.mjs'
@@ -67,7 +67,7 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    await send(say(db,j,'hello',tr))
  }
  const w=j.wizard||db.get(key)
- if(!w||rank(db,w.c,actor)!==6)return
+ if(!w||sources(db,w.c).length||rank(db,w.c,actor)!==6)return
  const {c}=w,cfg=db.cfg(c)
  let warning=''
  const choices=['welcome','links','forwards','ai']

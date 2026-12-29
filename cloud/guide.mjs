@@ -249,6 +249,18 @@ export function demo(f,tr,cfg){
  if(f.key==='pairs')return tr('💍 Лис, что скажешь? На ответ 10 минут.','💍 Лис, що скажеш? Маєш 10 хвилин.','💍 Fox, what do you say? You have 10 minutes.')
  if(f.key==='ask')return tr('🔮 Лис поёт: 87%\nКот уже просит автограф.','🔮 Лис співає: 87%\nКіт уже просить автограф.','🔮 Fox sings: 87%\nThe cat wants an autograph.')
  const samples={
+   danger:'🚨 Срочно · риск для ребёнка|🚨 Терміново · ризик для дитини|🚨 Urgent · child safety risk',
+   adult:'🔞 Лис отключил участие в РП|🔞 Лис вимкнув участь у РП|🔞 Fox opted out of roleplay',
+   rp:'🤗 Лис обнимает Сову|🤗 Лис обіймає Сову|🤗 Fox hugs Owl',
+   access:'Мут · с ранга |Мут · від рангу |Mute · minimum rank ',
+   language:'🌐 Язык · Русский|🌐 Мова · Українська|🌐 Language · English',
+   clean:'🧹 Удалено сообщений · 5|🧹 Видалено повідомлень · 5|🧹 Messages removed · 5',
+   timers:'⏳ Ответ исчезнет по таймеру|⏳ Відповідь зникне за таймером|⏳ The reply will disappear on a timer',
+   stickers:'🖼 Стикер удалён|🖼 Стікер видалено|🖼 Sticker removed',
+   fights:'⚡ Давайте без ссор|⚡ Давайте без сварок|⚡ Please keep it civil',
+   ai:'🤖 Команда чата, проверьте сообщение|🤖 Командо чату, перевірте повідомлення|🤖 Staff, please review this message',
+   links:'🔗 Ссылка удалена|🔗 Посилання видалено|🔗 Link removed',
+   forwards:'↪ Пересылка удалена|↪ Переслане видалено|↪ Forward removed',
    rules:'📋 Правила · Без рекламы|📋 Правила · Без реклами|📋 Rules · No ads',
    staff:'🟢 Лис · 🔴 Сова|🟢 Лис · 🔴 Сова|🟢 Fox · 🔴 Owl',
    ranks:'⚔️ Лис теперь модератор|⚔️ Лис тепер модератор|⚔️ Fox is now a moderator',
@@ -265,7 +277,7 @@ export function demo(f,tr,cfg){
    inactive:'Неактив за 30 дн. · 2|Неактив за 30 дн. · 2|Inactive for 30 days · 2',
    penalties:'🔇 Лис молчит 10 минут, до 18:12 · флуд|🔇 Лис мовчить 10 хвилин, до 18:12 · флуд|🔇 Fox muted for 10 minutes until 18:12 · flood'
  }
- if(samples[f.key])return tr(...samples[f.key].split('|'))
+ if(samples[f.key])return tr(...samples[f.key].split('|'))+(f.key==='access'?threshold(cfg,'mute'):'')
  if(['spam','flood','words'].includes(f.key))return tr('Лис','Лис','Fox')+' · '+describe(f,tr,cfg).split('\n')[2].split(' · ').slice(1).join(' · ')
  return f.example?tr(...f.example):tr(...extra[f.key][2].split('|'))
 }
