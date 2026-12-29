@@ -121,7 +121,7 @@ export async function menu(ctx){
    if(!f)return expired()
    const write=!!c&&(level>=f.rank||level===6&&isCreator)
    if(act&&!['more','powers'].includes(act)&&!write)return expired()
-   title=tr(...f.name).replace('🚨Опасные','🚨 Опасные')
+   title=tr(...f.name)
    const policy=cfg.policy??={},defaults={spam:[3,15,'review'],flood:[4,1,'review'],raid:[8,20,'review']}
    if(key==='log'&&act==='unlink'){
      if(cfg.dest)db.del('dest:'+cfg.dest)
@@ -154,7 +154,7 @@ export async function menu(ctx){
          body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
        }
        body+='\n'+escape(key==='welcome'?cfg.welcome||tr('Привет, малыш, добро пожаловать в чат','Привіт, малюче, ласкаво просимо до чату',
-         'Hey there, welcome to the chat!'):key==='rules'?(cfg.rulesText||'—').slice(0,600):policy.rules?.map(x=>x[1]).join(', ')||'—')
+         'Hey there, welcome to the chat!'):key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):policy.rules?.map(x=>x[1]).join(', ')||'—')
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(write&&key==='log')rows.push([b(tr('Выбрать журнал','Обрати журнал','Choose log'),'log.pick')])
@@ -222,7 +222,8 @@ export async function menu(ctx){
  }
  if(path!=='main'&&(lang||path!=='locale')){
    const buttons=rows.flat()
-   if(buttons.length>6){
+   // Готовые ряды («Мут, Кик, Бан» и сроки под ними) не перемешиваем, листаем только длинные списки.
+   if(buttons.length>12||rows.length>7||buttons.length>6&&rows.every(r=>r.length===1)){
      const start=sheet*5
      rows=grid(buttons.slice(start,start+5))
      const nav=[]

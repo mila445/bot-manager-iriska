@@ -40,13 +40,13 @@ live('Выключено · решение ИИ также молчит',async f
 })
 live('Смена режима с подтверждением и после перезапуска',async f=>{
  f.chat=1;f.e.set('lang:1','ru');await f.send('/start')
- await f.press(/Опасные/);await f.press(/Тихо/);f.reset()
+ await f.press(/Опасное/);await f.press(/Тихо/);f.reset()
  assert.equal(f.e.cfg(-1001).flags.danger,'quiet')
  await f.press(/Выключено/);assert.equal(f.e.cfg(-1001).flags.danger,'quiet')
  await f.press(/Да, выключить/);assert.equal(f.e.cfg(-1001).flags.danger,'off')
 })
 live('Пятый ранг видит только объяснение',async f=>{
- f.config({ranks:{8:{n:5}}});f.chat=8;f.e.set('lang:8','ru');await f.send('/start',8);await f.press(/Опасные/,8)
+ f.config({ranks:{8:{n:5}}});f.chat=8;f.e.set('lang:8','ru');await f.send('/start',8);await f.press(/Опасное/,8)
  const b=f.calls.findLast(x=>x.reply_markup?.inline_keyboard).reply_markup.inline_keyboard.flat()
  assert.ok(!b.some(x=>/Тихо|Выключено/.test(x.text)))
 })
@@ -70,7 +70,7 @@ live('После 429 и сна один доставленный сигнал, �
 live('Старый режим не оживляет карточку при возврате',async f=>{
  setup(f,'call');await risk(f);await wait(f)
  f.chat=1;f.e.set('lang:1','ru');await f.send('/start')
- await f.press(/Опасные/);await f.press(/Тихо/);await f.press(/Звать команду/)
+ await f.press(/Опасное/);await f.press(/Тихо/);await f.press(/Звать команду/)
  f.reset();await f.card('mute',1);await wait(f)
  assert.equal(f.list('restrictChatMember').length,0)
 })

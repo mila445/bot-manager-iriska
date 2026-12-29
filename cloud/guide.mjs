@@ -116,7 +116,7 @@ const tips={
    'Choose the language that most members use in conversation.')
 }
 const audience={
- rules:('Читать могут все. За незнание правил я сама не наказываю.|'+
+ rules:('Читать могут все, менять – только владелец. За незнание правил я сама не наказываю.|'+
    'Читати можуть усі. За незнання правил я сама не караю.|'+
    'Anyone can read them. I do not penalize people for missing the rules.'),
  welcome:'Пишу при входе людей. Ботов пропускаю.|Пишу, коли заходять люди. Ботів пропускаю.|I greet arriving members and skip bots.',
@@ -175,7 +175,7 @@ export const groupsGuide=[
  'Правила, уборка и доступ к командам.|Правила, прибирання й доступ до команд.|Rules, cleanup and command access.']
 ]
 const extra={
- danger:['🚨Опасные сообщения|🚨 Небезпека|🚨 Child safety',
+ danger:['🚨 Опасное|🚨 Небезпека|🚨 Child safety',
  'При риске для ребёнка сразу позову команду. В тихом режиме напишу владельцу, а если личка закрыта — в подключённый журнал.|'+
  'За ризику для дитини покличу команду. Тихий режим сповіщає власника або підключений журнал, якщо приватні закриті.|'+
  'Child safety alerts normally go to staff. Quiet mode notifies the owner or the linked log if private messages fail.',
