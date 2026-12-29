@@ -1,4 +1,6 @@
-import {tone,reacted,lineage} from './banter.mjs'
+import {order} from './orders.mjs'
+import {groups} from './menu.mjs'
+import {tone,reacted,lineage,dialog} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
@@ -310,7 +312,11 @@ export class Engine {
      return
    }
    if(cmd)return this.start(action)
-   if(chat===uid&&t&&!m.edited&&!m.forward_origin)return this.start({id,m,cmd:{cmd:'menu'}})
+   if(chat===uid&&t&&!m.edited&&!m.forward_origin){
+     const wish=order(t),mine=wish&&groups(this,uid,6),c=mine&&(mine.find(([id])=>id===this.get('selected:'+uid))||mine[0])?.[0]
+     if(c)return this.start({id,m,order:{...wish,c}})
+     return this.start({id,m,cmd:{cmd:'menu'}})
+   }
    if(m.left_chat_member)departed(this,chat,m.left_chat_member.id)
    if(active&&m.left_chat_member)rememberWriter(this,chat,m.left_chat_member,true)
    if(m.new_chat_title||m.left_chat_member||m.pinned_message||m.new_chat_photo||m.delete_chat_photo)return
@@ -366,6 +372,11 @@ export class Engine {
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
    if(named&&!permitted(this,chat,uid,{cmd:'ask'},cfg))return
+   const wish=named&&!hit&&order(t)
+   if(wish){
+     if(!this.limit(w,'talk:'+uid,3))return
+     action.order={...wish,c:chat};save();return this.start(action)
+   }
    action.lineage=named&&!hit&&lineage(t,creator(this,uid))||undefined
    if(action.lineage){
      if(!this.limit(w,'talk:'+uid,5))return
@@ -385,8 +396,8 @@ export class Engine {
    action.pair=pair(this,m,cfg)
    const type=action.pair?'fight':named&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
-   const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
-   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid)})}
+   const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg,type==='talk')
+   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)});action.asked=data.current.text.slice(0,200)}
    if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID))reacted(this,chat,linked.message_id,t)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
    for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)

@@ -14,19 +14,21 @@ export function tone(db,c,cfg){
 }
 // Первое слово предложения – не имя: свои шутки не портим.
 const own=a=>redact(a.replace(/(^|[.!?…]\s+)(\p{Lu})/gu,(_,x,l)=>x+l.toLowerCase())).slice(0,200)
-export function said(db,c,id,q,a){
- if(!id||!a||!on(db.cfg(c)))return
+// Разговор с этим же человеком за последние полчаса: без него она отвечала как впервые.
+export const dialog=(db,c,u)=>(db.get('banter:'+c)?.last||[]).filter(x=>x.u===u&&now()-x.at<1800).slice(-4).map(x=>({person:x.q,you:x.raw||x.a}))
+export function said(db,c,id,q,a,u){
+ if(!id||!a)return
  const s=db.get('banter:'+c,{last:[],liked:[],avoid:[],n:0})
- s.last=[...s.last.filter(x=>now()-x.at<3600),{id,q:(q||'').slice(0,90),a:own(a),at:now()}].slice(-20);s.n++
+ s.last=[...s.last.filter(x=>now()-x.at<3600),{id,q:(q||'').slice(0,200),a:own(a),raw:a.slice(0,200),u,at:now()}].slice(-30);s.n++
  db.set('banter:'+c,s)
 }
 export function reacted(db,c,id,text){
- const s=db.get('banter:'+c),i=s?.last.findIndex(x=>x.id===id)??-1
- if(i<0)return
+ const s=db.get('banter:'+c),i=s?.last.findIndex(x=>x.id===id&&!x.rated)??-1
+ if(i<0||!on(db.cfg(c)))return
  const score=bad.test(text)?-1:good.test(text)?1:0
  if(!score)return
- const [{q,a}]=s.last.splice(i,1)
- if(score>0)s.liked=[...s.liked,{q,a}].slice(-40)
+ const {q,a}=s.last[i];s.last[i].rated=true
+ if(score>0)s.liked=[...s.liked,{q:redact(q),a}].slice(-40)
  else s.avoid=[...s.avoid,a.slice(0,120)].slice(-15)
  db.set('banter:'+c,s)
 }

@@ -14,7 +14,7 @@ live('Болтовня: смех учит, «кринж» отучает, без
  assert.equal(c.data.examples,undefined)
 })
 live('Болтовня: учёба выключена – ничего не копит',async f=>{
- f.env.AI={};f.config({flags:{learn:false}});await talk(f,'Ириска, как дела','норм');await react(f,'ахаха');assert.equal(f.e.get('banter:'+G)??null,null)
+ f.env.AI={};f.config({flags:{learn:false}});await talk(f,'Ириска, как дела','норм');await react(f,'ахаха');assert.equal(f.e.get('banter:'+G).liked.length,0)
 })
 live('Сокращения админов',async f=>{
  for(const [a,b] of [['оск','оскорбление'],['Оск.','оскорбление'],['оск род','оскорбление родные'],['рек','реклама'],['спам','спам'],['оскар','оскар'],['абв','абв']])assert.equal(spell(a),b)

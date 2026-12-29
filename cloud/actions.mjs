@@ -1,3 +1,4 @@
+import {command,carryOut} from './orders.mjs'
 import {said,kin} from './banter.mjs'
 import {learn,unlearn} from './lessons.mjs'
 import {assist} from './manual.mjs'
@@ -148,6 +149,7 @@ export async function execute(db,j){
  if(j.lifeReply)return send(j.lifeReply,{parse_mode:'HTML'})
  if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
+ if(j.order)return command(ctx)
  if(j.lineage)return send(kin({...ctx,mine:creator(db,actor)}))
  if(j.ask)return respond(ctx)
  if(priv&&['iconInput','picture','input'].includes(cmd.cmd))return menu(ctx)
@@ -416,7 +418,7 @@ export async function execute(db,j){
      if(['mute','ban','kick','warns'].includes(j.result?.intent))return send(tr('Ответь на сообщение человека и напиши, например: Мут 30 реклама','Дай відповідь на повідомлення людини й напиши, наприклад: Мут 30 реклама','Reply to the person’s message, for example: Mute 30 ads'))
      if(j.result?.answer)j.result.answer=j.result.answer.replace(/\{creator\}/gi,()=>db.cfg(chat).creatorName||tr('мой создатель','мій творець','my creator'))
      const r=await send(j.result?.answer||tr('Сейчас не могу ответить.','Зараз не можу відповісти.','I can’t answer right now.'))
-     if(j.result?.answer&&!j.banter){j.banter=true;said(db,chat,r?.message_id,j.sample,j.result.answer)}
+     if(j.result?.answer&&!j.banter){j.banter=true;said(db,chat,r?.message_id,j.asked||j.sample,j.result.answer,actor)}
      return
    }
    Object.assign(cmd,proposal,{natural:true})
@@ -427,6 +429,7 @@ export async function execute(db,j){
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
       item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
    if(!enabled(db.cfg(item.task?.c||chat),item.section))return ack('⏳')
+   if(item.order)return carryOut(ctx,item,op,k)
    if(item.eraseBook)return updateBook(ctx,item,op,k)
    if(item.life)return life(ctx,item,op,k)
    if(item.inactive)return inactive(ctx,item,op,k)
