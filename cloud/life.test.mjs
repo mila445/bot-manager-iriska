@@ -1,4 +1,5 @@
 import {live,assert} from './live.mjs'
+import {parse} from './rules.mjs'
 const on=(f,key)=>f.config({flags:{[key]:true},migrated:true})
 const reply=(f,t,a=7,b=9)=>f.send(t,a,{reply_to_message:f.msg('текст',b,{from:{id:b,first_name:'Лис'}})})
 const settle=async f=>{for(let n=0;n<4;n++)await f.tick(2)}
@@ -27,7 +28,7 @@ live('Брак, повтор, чужие кнопки, развод',async f=>{
  await f.press(/Да!/,8);assert.equal(f.e.get('pair:-1001:7'),null)
  await f.press(/Да!/,9);await settle(f);await f.card('accept',9)
  assert.equal(f.e.get('pair:-1001:7').id,9)
- await f.send('Развод',7);await settle(f);await f.press(/Подтвердить/,7)
+ await f.send('Развод',7);await settle(f);await f.press(/Развестись/,8);assert.ok(f.e.get('pair:-1001:7'));await f.press(/Развестись/,9)
  assert.equal(f.e.get('pair:-1001:9'),null)
 })
 live('Заметки · права, перезапуск и повторное чтение',async f=>{
@@ -86,4 +87,20 @@ live('Результат розыгрыша сохраняется до отпр
  f.handle=undefined;f.reset();await f.tick(4)
  assert.equal(f.last().text,first)
  assert.equal(f.list('sendMessage').length,3)
+})
+const wed=f=>{for(const [a,b] of [[7,9],[9,7]])f.e.set('pair:-1001:'+a,{id:b,name:'Лис',token:'q'})}
+live('Развод понимает живые слова, а без пары молчит',async f=>{
+ const words=['Развод','Развод.','Развод!','Ириска, разведи нас','Іриско, розлучи нас','Развестись','Хочу развод','я хочу развестись','Развод @foxy','Развод с Лисом','Расторгнуть брак','Разводимся','Подать на развод','Хочу розлучення','Розірвати шлюб','I want a divorce']
+ for(const t of words)assert.equal(parse(t)?.cmd,'divorce',t)
+ for(const t of ['это развод на деньги','очередной развод лохов','развод мостов ночью','развели нас как детей','они разводятся','не хочу развод'])assert.notEqual(parse(t)?.cmd,'divorce',t)
+ on(f,'pairs');await f.send('Хочу развод',7);await settle(f);assert.equal(f.last(),undefined)
+ await f.send('Развод',7);await settle(f);assert.match(f.last().text,/нет пары/)
+ wed(f);await f.send('Ириска, разведи нас',7);await settle(f);await f.card('end',9);await settle(f)
+ assert.equal(f.e.get('pair:-1001:7'),null);assert.equal(f.e.get('pair:-1001:9'),null)
+})
+live('Раздел выключили после свадьбы: развестись всё равно можно',async f=>{
+ wed(f);f.config({flags:{pairs:false},migrated:true})
+ await f.send('Развод',8);await settle(f);assert.equal(f.last(),undefined)
+ await f.send('Развод',7);await settle(f);await f.card('end',7);await settle(f)
+ assert.equal(f.e.get('pair:-1001:7'),null);assert.match(f.last().text,/расторгнут/)
 })

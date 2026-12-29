@@ -274,7 +274,7 @@ export class Engine {
    if(cmd?.life&&(!active||cmd.cmd==='thanks'&&!linked)){
      cmd=null;action.cmd=null
    }
-   if(chat<0&&cmd&&!permitted(this,chat,uid,cmd,cfg)){
+   if(chat<0&&cmd&&!permitted(this,chat,uid,cmd,cfg)&&!(cmd.cmd==='divorce'&&this.get('pair:'+chat+':'+uid))){
      if(cmd.direct&&active&&permitted(this,chat,uid,{cmd:'help'},cfg)&&this.limit(w,'denial',60)){
        save();return this.start({id,m,denied:cmd})
      }

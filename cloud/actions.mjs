@@ -143,7 +143,8 @@ export async function execute(db,j){
  if(j.anonymous)return send(tr('Выключи анонимность, я не вижу, кто пишет','Вимкни анонімність, я не бачу, хто пише','Turn off anonymity so I can see who is writing'))
  if(j.late)return purgeLate(ctx)
  if(j.summary)return deliver(ctx)
- if(chat<0&&!j.applied&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
+ const parting=cmd?.cmd==='divorce'&&db.get('pair:'+chat+':'+actor)
+ if(chat<0&&!j.applied&&!parting&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
  if(chat<0&&(cmd.book||j.album))return updateBook(ctx)
  if(j.wedding)return timeout(ctx)
  if(j.lifeReply)return send(j.lifeReply,{parse_mode:'HTML'})
@@ -427,8 +428,8 @@ export async function execute(db,j){
  if(m.query&&m.data?.startsWith('c:')){
    const [,token,op]=m.data.split(':'),k='card:'+token,item=db.get(k)
    if(!item||item.room!==chat||item.card!==mid||item.expires<=now()||!item.allowed.includes(op)||
-      item.actor&&actor!==item.actor||item.claim&&item.claim!==j.id)return ack('Недоступно')
-   if(!enabled(db.cfg(item.task?.c||chat),item.section))return ack('⏳')
+      item.actor&&actor!==item.actor||item.pair&&!item.pair.includes(actor)||item.claim&&item.claim!==j.id)return ack('Недоступно')
+   if(!item.pair&&!enabled(db.cfg(item.task?.c||chat),item.section))return ack('⏳')
    if(item.order)return carryOut(ctx,item,op,k)
    if(item.eraseBook)return updateBook(ctx,item,op,k)
    if(item.life)return life(ctx,item,op,k)

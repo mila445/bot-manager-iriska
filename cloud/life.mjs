@@ -35,6 +35,12 @@ export function lifePanel(db,c,cfg,path,b,tr){
  }
  return {title:tr('🌿 Жизнь чата','🌿 Життя чату','🌿 Community'),body:lines.join('\n'),rows,back:'settings'}
 }
+const parting=new RegExp('^(?:(?:я|мы|ми|все|всё|усе|давай|пожалуйста|будь ласка|i|we|please)[, ]+)*(?:'+[
+ '(?:(?:хочу|хотим|хочемо|требую|вимагаю|подаю на|подать на|подати на|оформи|оформить|оформити|дай|нужен|потрібне|нам|мне|мені|want a|want) )*(?:развод|розлучення|divorce)(?: (?:с|со|з|із|from) .{1,40}| @\\w{3,32})?',
+ '(?:(?:хочу|хотим|хочемо|давай|want to) )?(?:развестись|развестися|разводимся|развожусь|разводиться|розлучитися|розлучитись|розлучаємося|розлучаємось|розлучаюся|розлучаюсь|get divorced)(?: (?:с|со|з|із) .{1,40})?',
+ '(?:разведи|разведите|розлучи|розведи)(?:те)? (?:нас|меня|мене)(?: .{1,40})?',
+ '(?:расторгнуть|расторгни|разорвать|розірвати|розірви|расторгаю|end) (?:(?:наш|мой|мій|этот|цей|my|our|the) )?(?:брак|шлюб|marriage)'
+].join('|')+')$','iu')
 export function lifeCommand(body,lines){
  const text=body.toLowerCase()
  const note=text.match(/^\+(?:заметка|нотатка|note) (.{1,60})$/u)
@@ -57,7 +63,10 @@ export function lifeCommand(body,lines){
  if(/^(мой брак|мій шлюб|my marriage)$/.test(text))return {cmd:'marriage',life:'pairs'}
  if(/^(свидетельство|свідоцтво|certificate)$/.test(text))return {cmd:'certificate',life:'pairs'}
  if(/^(брак|шлюб|marry)$/.test(text))return {cmd:'marry',life:'pairs'}
- if(/^(развод|розлучення|divorce)$/.test(text))return {cmd:'divorce',life:'pairs'}
+ const plain=text.replace(/[^\p{L}\p{N}]+$/u,'')
+ if(/^(развод|розлучення|divorce)$/.test(plain))return {cmd:'divorce',life:'pairs'}
+ // Люди пишут «хочу развод» и «разведи нас», а не точное слово. Без пары на такое молчим: loose.
+ if(parting.test(plain))return {cmd:'divorce',life:'pairs',loose:true}
  const prize=body.match(/^(?:розыгрыш|розіграш|giveaway) (.+)$/iu)
  if(prize)return {cmd:'draw',life:'draw',value:prize[1]}
 }
@@ -90,7 +99,9 @@ export async function life(ctx,item,op,k){
  const {db,j,actor,chat:c,tr,m,cmd,send,card,ack}=ctx,cfg=db.cfg(c)
  const feature=item?.life||cmd.life
  if(j.finishDraw)return finishDraw(ctx)
- if(c>=0||!working(cfg)||!lifeOn(cfg,feature))return item?ack('⛔'):undefined
+ // Раздел могли выключить уже после свадьбы. Развестись можно всегда, иначе пара застрянет.
+ const leaving=cmd.cmd==='divorce'||op==='end'||op==='skip'&&!!item?.token
+ if(c>=0||!working(cfg)||!lifeOn(cfg,feature)&&!leaving)return item?ack('⛔'):undefined
  if(item?.life==='draw')return draw(ctx,item)
  const reply=text=>{
    j.lifeReply=text
@@ -168,6 +179,7 @@ export async function life(ctx,item,op,k){
  const cancel=[tr('Отмена','Скасувати','Cancel'),'skip']
  if(['divorce','marriage','certificate'].includes(cmd.cmd)){
    const p=db.get(partner(c,actor))
+   if(!p&&(cmd.loose&&!cmd.direct||!lifeOn(cfg,feature)))return
    if(!p)return reply(tr('У тебя нет пары.','У тебе немає пари.','You have no partner.'))
    if(cmd.cmd==='marriage')return reply(['💍 '+person(p.id,p.name),duration(p.doc,ctx.lang)].filter(Boolean).join(' · '))
    if(cmd.cmd==='certificate'){
@@ -180,8 +192,8 @@ export async function life(ctx,item,op,k){
      return reply(certificate(ctx,p.doc))
    }
    j.ttl='talk'
-   return card(c,tr('Расторгнуть брак?','Розірвати шлюб?','End the marriage?'),
-     {life:feature,a:actor,an:m.from.first_name,b:p.id,bn:p.name,actor,token:p.token},[[[tr('Подтвердить','Підтвердити','Confirm'),'end'],cancel]],600)
+   return card(c,tr('💔 Расторгнуть брак?\nНажать может любой из вас двоих. На решение 10 минут.','💔 Розірвати шлюб?\nНатиснути може будь-хто з вас двох. На рішення 10 хвилин.','💔 End the marriage?\nEither of you can tap. You have 10 minutes.'),
+     {life:feature,a:actor,an:m.from.first_name,b:p.id,bn:p.name,pair:[actor,p.id],token:p.token},[[[tr('💔 Развестись','💔 Розлучитися','💔 Divorce'),'end'],cancel]],600)
  }
  if(cmd.cmd==='awards'){
    const o=m.reply_to_message?.from,who=o&&!o.is_bot&&m.reply_to_message.chat?.id===c&&!m.reply_to_message.sender_chat?o:m.from
