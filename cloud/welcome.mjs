@@ -1,3 +1,4 @@
+import {bind,linkProblem} from './journal.mjs'
 import {parts,show} from './rulebook.mjs'
 import {permitted} from './features.mjs'
 import {settings} from './warnings.mjs'
@@ -91,12 +92,13 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    const d=m.chat_shared.chat_id
    if(w.step!==2||m.chat_shared.request_id!==w.request)return
    try{
-     if(db.cfg(d).dest||db.get('dest:'+d,c)!==c||!await valid(c,d,actor))throw {permanent:true}
-     if(cfg.dest&&cfg.dest!==d)db.del('dest:'+cfg.dest)
-     db.set('dest:'+d,c);db.save(c,{...cfg,dest:d,flags:{...cfg.flags,log:true},owner:actor,revision:(cfg.revision||0)+1})
+     const problem=await linkProblem(db,c,d,actor,valid,tr)
+     if(problem)throw {permanent:true,problem}
+     bind(db,c,d)
+     db.save(c,{...cfg,dest:d,flags:{...cfg.flags,log:true},owner:actor,revision:(cfg.revision||0)+1})
      w.step++
    }catch(e){if(!e.permanent)throw e
-     warning=tr('Нужна закрытая группа с ботом.','Потрібна приватна група з ботом.','Choose a private group with the bot.')}
+     warning=e.problem||tr('Нужна закрытая группа с ботом.','Потрібна приватна група з ботом.','Choose a private group with the bot.')}
  }
  w.token=crypto.randomUUID().slice(0,10)
  const b=(text,op,arg='')=>({text,callback_data:['w',w.token,op,arg].join(':')})
@@ -118,6 +120,7 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
  if(w.step===2){
    text=step+(warning?warning+'\n':'')+tr('Выбери закрытую группу для журнала.','Обери закриту групу для журналу.','Select a private group for logs.')+
      tr(' Можно пропустить, если архив не нужен.',' Можна пропустити, якщо архів не потрібен.',' Skip this if you don’t need an archive.')
+   text+='\n'+tr('Нажми кнопку „📒 Журнал“ внизу экрана, на месте клавиатуры.','Натисни «📒 Журнал» унизу замість клавіатури.','Tap 📒 Log at the bottom in place of the keyboard.')
    w.request=j.id%2147483647
    db.set(key,w)
    await send(text,{reply_markup:{keyboard:[[{text:tr('📒 Журнал','📒 Журнал','📒 Log'),

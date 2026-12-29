@@ -6,7 +6,7 @@ import {sections,groupsGuide,describe} from './guide.mjs'
 import {accessPanel} from './access.mjs'
 import {design,icon} from './style.mjs'
 import {settings} from './warnings.mjs'
-import {working,logRoom} from './journal.mjs'
+import {bind,sources,roomName,working,logRoom} from './journal.mjs'
 import {details,enabled,delays} from './features.mjs'
 import {creator,rank,rights} from './ranks.mjs'
 import {say} from './voice.mjs'
@@ -145,7 +145,7 @@ export async function menu(ctx){
    title=tr(...f.name)
    const policy=cfg.policy??={},defaults={spam:[3,15,'review'],flood:[4,1,'review'],raid:[8,20,'review']}
    if(key==='log'&&act==='unlink'){
-     if(cfg.dest)db.del('dest:'+cfg.dest)
+     bind(db,c)
      delete cfg.dest
      cfg.joined='home';cfg.revision=(cfg.revision||0)+1
      db.save(c,cfg)
@@ -206,6 +206,10 @@ export async function menu(ctx){
        if(key==='welcome')body+='\n'+tr('{имя} — упоминание, {чат} — название. Так увидит чат:','{имя} — згадка, {чат} — назва. Вигляд у чаті:','{имя} mentions the newcomer, {чат} is the group name. Preview:')+'\n'+greeting(cfg,tr('Лис','Лис','Fox'),tr)
        else if(!j.pendingRules)body+='\n'+escape(key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ')||'—')
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
+     }
+     if(key==='log'&&cfg.dest){
+       const list=sources(db,cfg.dest).filter(id=>rank(db,id,actor)>=5)
+       if(list.length>1)body+='\n'+tr('Общий журнал · ','Спільний журнал · ','Shared log · ')+list.length+tr(' чата',' чати',' chats')+'\n'+list.map(id=>escape(roomName(db,id,cfg.dest))).join('\n')
      }
      if(write&&key==='log')rows.push([b(tr('Выбрать журнал','Обрати журнал','Choose log'),'log.pick')])
      if(write&&key==='log'&&cfg.dest)rows.push([

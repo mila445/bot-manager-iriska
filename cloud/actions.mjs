@@ -14,7 +14,7 @@ import {record} from './activity.mjs'
 import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
 import {respond,rememberWriter} from './ask.mjs'
 import {callStaff,decide} from './calls.mjs'
-import {working,kyiv,journal,entry,identity} from './journal.mjs'
+import {bufferNote,flushNotes,bind,moveLog,linkProblem,origin,working,kyiv,journal,entry,identity} from './journal.mjs'
 import {posts} from './posts.mjs'
 import {fight,sanction,undoFight} from './fights.mjs'
 import {sticker} from './stickers.mjs'
@@ -42,10 +42,11 @@ function api(db,j){
  const indexes={}
  j.calls??={}
  return async(method,params)=>{
-   params=layout(method,params,j)
    const read=method.startsWith('get'),kind=params.chat_id+':'+method
    const slot=read?'':kind+':'+(indexes[kind]=(indexes[kind]||0)+1)
    if(slot&&Object.hasOwn(j.calls,slot))return j.calls[slot]
+   if(method==='sendMessage'&&await bufferNote(db,j,params,slot))return true
+   params=layout(method,origin(db,j,params),j)
    if(['sendMessage','forwardMessage','forwardMessages','sendSticker','sendPhoto','sendVideo','sendMediaGroup'].includes(method))db.gate(params.chat_id)
    if(!read){j.inFlight=method;db.persist(j)}
    let r=await db.tg(method,params)
@@ -85,14 +86,17 @@ export async function execute(db,j){
  const chat=m.chat.id,actor=m.from?.id,mid=m.message_id,uid=m.sender_chat?.id||actor
  const priv=m.chat.type==='private'&&chat===actor&&!m.via_bot&&!m.forward_origin
  const developer=priv&&String(actor)===String(env.OWNER_ID)
- const cfg=db.cfg(chat),cmd=j.cmd||{},lang=cfg.lang||db.get('lang:'+actor,'ru')
+ const itemGroup=m.data?.startsWith('c:')&&db.get('card:'+m.data.split(':')[1])
+ const cfg=db.cfg(chat),cmd=j.cmd||{},lang=db.cfg(itemGroup?.task?.c||itemGroup?.undoFight?.c||chat).lang||db.get('lang:'+actor,'ru')
  const tr=(...args)=>choose(lang,...args)
  const member=(c,u)=>call('getChatMember',{chat_id:c,user_id:u})
  const owner=async(c=chat,u=actor)=>(await member(c,u)).status==='creator'
- const valid=async(c,d,o)=>{
+ const valid=async(c,d,o,explain=false)=>{
    const invited=creator(db,o)&&db.cfg(c).joined==='home'
    if(!o||!d||c===d||!invited&&!await owner(c,o))return false
    const info=await call('getChat',{chat_id:d})
+   if(info.username&&explain)throw {permanent:true,explanation:tr('Группа публичная. Убери её @имя.','Група публічна. Прибери її @ім’я.','This group is public. Remove its username.')}
+   if(explain&&['left','kicked'].includes((await member(d,+env.BOT_ID)).status))throw {permanent:true}
    return ['group','supergroup'].includes(info.type)&&!info.username&&await owner(d,o)
  }
  const send=(text,extra={},c=chat)=>call('sendMessage',{chat_id:c,text,link_preview_options:{is_disabled:true},
@@ -115,6 +119,8 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.digest)return flushNotes(ctx)
+ if(j.anonymous)return send(tr('Выключи анонимность, я не вижу, кто пишет','Вимкни анонімність, я не бачу, хто пише','Turn off anonymity so I can see who is writing'))
  if(j.late)return purgeLate(ctx)
  if(j.summary)return deliver(ctx)
  if(chat<0&&!j.applied&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
@@ -302,12 +308,11 @@ export async function execute(db,j){
        else if(obj.dest===chat){obj.dest=next;db.set(k,obj)}
        else if(obj.policy?.room===chat){obj.policy.room=next;db.set(k,obj)}
      }
-     if(cfg.dest)db.set('dest:'+cfg.dest,next)
+     moveLog(db,chat,next)
      for(const {k,v} of db.exec("SELECT k,v FROM state WHERE k LIKE 'invoice:%' AND json_extract(v,'$.chat')=?",chat)){
        db.set(k,{...JSON.parse(v),chat:next})
      }
      db.exec("UPDATE receipts SET v=json_set(v,'$.chat',?) WHERE json_extract(v,'$.chat')=?",next,chat)
-     if(db.get('dest:'+chat)){db.set('dest:'+next,db.get('dest:'+chat));db.del('dest:'+chat)}
      db.save(next,{...cfg,...db.cfg(next)});db.del('chat:'+chat);db.set('moved:'+chat,true)
    }
    return
@@ -473,21 +478,22 @@ export async function execute(db,j){
  if(cmd.cmd==='id')return send(tr('Номер группы','Номер групи','Group ID')+' · '+chat)
  if(cmd.cmd==='unlink'){
    cfg.revision=(cfg.revision||0)+1
-   if(cfg.dest)db.del('dest:'+cfg.dest)
+   bind(db,chat)
    delete cfg.dest;cfg.joined='home';db.save(chat,cfg)
    return send(tr('Журнал отвязан.','Журнал від’єднано.','Log disconnected.'))
  }
  if(cmd.cmd==='link'){
    const dest=Number(arg)
-   if(m.chat.type!=='supergroup'||!/^-\d+$/.test(arg)||!Number.isSafeInteger(dest)||!await valid(chat,dest,actor))return send('⚠️ '+tr('Проверьте закрытый журнал и владельца','Перевірте журнал','Check private log and owner'))
-   if(db.get('dest:'+chat)||db.cfg(dest).dest||db.get('dest:'+dest,chat)!==chat)return send('⚠️ '+tr('Группа занята','Група зайнята','Already linked'))
-   if(cfg.dest&&cfg.dest!==dest)db.del('dest:'+cfg.dest)
+   if(m.chat.type!=='supergroup'||!/^-\d+$/.test(arg)||!Number.isSafeInteger(dest))return send('⚠️ '+tr('Проверьте закрытый журнал и владельца','Перевірте журнал','Check private log and owner'))
+   const problem=await linkProblem(db,chat,dest,actor,valid,tr)
+   if(problem)return send(problem)
+   bind(db,chat,dest)
    if(cfg.owner&&cfg.owner!==actor){
      delete cfg.policy;delete cfg.rulesText;delete cfg.rulebook;delete cfg.feedback;delete cfg.ai
      cfg.adult=false;delete cfg.adultRequest
    }
    if(env.BILLING==='1')cfg.trial??=now()+172800
-   db.set('dest:'+dest,chat);db.save(chat,{...cfg,dest,owner:actor,flags:{...cfg.flags,log:true}})
+   db.save(chat,{...cfg,dest,revision:(cfg.revision||0)+1,owner:actor,flags:{...cfg.flags,log:true}})
    if(env.BILLING==='1')await db.remind(chat,cfg)
    await send('🍬 '+chat,{},dest)
    return send(tr('Журнал подключён.','Журнал підключено.','Log connected.'))

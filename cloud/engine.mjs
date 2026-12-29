@@ -6,7 +6,7 @@ import {permitted} from './features.mjs'
 import {rank} from './ranks.mjs'
 import {initPeople,joined} from './activity.mjs'
 import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
-import {working} from './journal.mjs'
+import {working,sources,bind} from './journal.mjs'
 import {classify} from './stickers.mjs'
 import {pair} from './fights.mjs'
 import {screen} from './sieve.mjs'
@@ -155,9 +155,9 @@ export class Engine {
      const {chat,from,old_chat_member:old,new_chat_member:next}=u.my_chat_member
      if(chat.id>=0||!['group','supergroup'].includes(chat.type))return
      const cfg=this.cfg(chat.id)
-     if(cfg.dest||this.get('dest:'+chat.id))return
-     if(['left','kicked'].includes(next.status)){delete cfg.joined;this.save(chat.id,cfg);return}
-     if(cfg.joined||!['left','kicked'].includes(old.status)||!['member','administrator'].includes(next.status))return
+     if(sources(this,chat.id).length)return
+     if(['left','kicked'].includes(next.status)){bind(this,chat.id);delete cfg.dest;delete cfg.joined;this.save(chat.id,cfg);return}
+     if(cfg.dest||cfg.joined||!['left','kicked'].includes(old.status)||!['member','administrator'].includes(next.status))return
      cfg.joined=String(from.id)===String(this.env.OWNER_ID)?'home':'away'
      if(cfg.joined==='home')cfg.migrated=true
      cfg.title=chat.title;this.save(chat.id,cfg)
@@ -172,6 +172,13 @@ export class Engine {
    if(m.query&&typeof m.data!=='string')return
    const chat=m.chat.id,uid=m.from?.id,ts=now(),t=m.text||m.caption||''
    if(m.successful_payment||m.refunded_payment||m.migrate_to_chat_id)return this.start({id,m})
+   if(m.new_chat_title&&working(this.cfg(chat)))this.save(chat,{...this.cfg(chat),title:m.new_chat_title})
+   if(m.sender_chat?.id===chat&&ts-m.date<=300&&!m.edited&&['id','link'].includes(parse(t,this.env.BOT_USERNAME)?.cmd)){
+     if(ts-this.get('anonymous:'+chat,0)>=600){
+       this.set('anonymous:'+chat,ts);return this.start({id,m,anonymous:true})
+     }
+     return
+   }
    if(ts-m.date>300||(!m.sender_chat&&m.from?.is_bot&&!m.new_chat_members)||m.is_automatic_forward||
      (m.sender_chat&&m.sender_chat.type!=='channel'))return
    const cfg=this.cfg(chat),w=this.windows.get(chat)||this.get('window:'+chat,{rates:{},seen:[],fresh:{},quiet:{}})
@@ -424,6 +431,7 @@ export class Engine {
    }finally{this.busy.delete(j.id)}
  }
  complete(j){
+   if(j.logLock&&this.get('writing:'+j.logLock)===j.id)this.del('writing:'+j.logLock)
    this.exec('INSERT OR IGNORE INTO done VALUES(?,?)',j.id,now())
    this.exec('DELETE FROM jobs WHERE id=?',j.id)
  }
@@ -431,7 +439,7 @@ export class Engine {
    if(chat>=0||!ids[0])return
    const cfg=this.cfg(chat),fixed={staff:3600,result:60}[kind]
    const seconds=fixed??cfg.timers?.[kind]??delays[kind]
-   if(!seconds||!fixed&&!enabled(cfg,'timers')||this.get('dest:'+chat))return
+   if(!seconds||!fixed&&!enabled(cfg,'timers')||sources(this,chat).length)return
    const q=this.get('cleanup',{}),room=q[chat]??={}
    for(const id of ids)if(id>0)room[id]=[now()+seconds,stamp+172800,kind==='menu'?ids[0]:0]
    this.set('cleanup',q)
@@ -485,7 +493,7 @@ export class Engine {
      this.persist(first,0)
      for(const child of group.slice(1))this.complete(child)
    }
-   for(const row of this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.collectLate') IS NULL AND json_extract(body,'$.batchable') IS NULL ORDER BY coalesce(json_extract(body,'$.cmd.cmd')='play',0),due LIMIT 2",now()))await this.work(JSON.parse(row.body))
+   for(const row of this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.collectLate') IS NULL AND json_extract(body,'$.batchable') IS NULL ORDER BY json_extract(body,'$.logLock') IS NULL,(json_extract(body,'$.minor') IS TRUE OR json_extract(body,'$.alert') IS NOT NULL) DESC,coalesce(json_extract(body,'$.cmd.cmd')='play',0),due LIMIT 2",now()))await this.work(JSON.parse(row.body))
    const next=this.exec('SELECT min(due) AS t FROM jobs')[0]?.t
    if(next)await this.schedule(Math.max(now()+1,next))
  }
