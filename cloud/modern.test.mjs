@@ -296,3 +296,10 @@ check('link renewal cannot reactivate old review buttons',async f=>{
  await f.card('mute',1)
  assert.equal(f.list('restrictChatMember').length,0)
 })
+check('ИИ молчит: привет новичка не тревожит команду',async f=>{
+ ai(f)
+ await f.run({update_id:++f.id,message:f.msg('',2,{text:undefined,new_chat_members:[{id:2,first_name:'Лис'}]})})
+ const r=await f.send('Всем привет',2);assert.equal(r?.type,'mod')
+ await finish(f,{bad:true})
+ assert.ok(!f.calls.some(x=>/нужна проверка/.test(x.params?.text||x.text||JSON.stringify(x))))
+})

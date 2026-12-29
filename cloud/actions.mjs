@@ -318,10 +318,12 @@ export async function execute(db,j){
      j.minor=true
      return review({action:'review',reason:'minor'})
    }
-   if(a?.category==='safe'&&a.action==='allow'&&!j.hit)return
-   const auto=cfg.ai==='auto'&&a?.confidence>=.98&&['ad','scam'].includes(a.category)&&a.action==='delete'&&!j.hit&&!m.quote&&!m.forward_origin
-   return review({action:auto?'delete':'review',reason:a?a.reason:
-     tr('ИИ недоступен · нужна проверка','ШІ недоступний · потрібна перевірка','AI unavailable · please review')})
+   if(a?.category==='safe'&&!j.hit)return
+   // ИИ не ответил: ссылку или угрозу покажем команде, а «Всем привет» от новичка – не повод её звать.
+   if(!a&&j.mild)return
+   if(!a)return review({action:'review',reason:tr('ИИ не ответил · нужна проверка','ШІ не відповів · потрібна перевірка','AI did not answer · please review')})
+   const auto=cfg.ai==='auto'&&a.confidence>=.98&&['ad','scam'].includes(a.category)&&a.action==='delete'&&!j.hit&&!m.quote&&!m.forward_origin
+   return review({action:auto?'delete':'review',reason:a.reason})
  }
  if(j.hit)return review(j.hit)
  const arg=cmd.arg||''

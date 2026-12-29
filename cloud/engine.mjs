@@ -351,7 +351,7 @@ export class Engine {
      w.quiet[actor]=ts
    }
    save()
-   if(type==='mod')action.authorName=m.from?.first_name
+   if(type==='mod'){action.authorName=m.from?.first_name;action.mild=!hit&&!suspect(t)}
    action.type=type
    action.sample=data.current.text.slice(0,90)
    action.m={chat:{id:chat,type:m.chat.type,has_protected_content:m.chat.has_protected_content},from:{id:uid},
