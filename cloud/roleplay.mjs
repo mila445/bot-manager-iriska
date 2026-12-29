@@ -1,3 +1,4 @@
+import {acts} from './roleplay-acts.mjs'
 // Тексты РП. {a} – кто пишет, {b} – кому. Имена только в именительном падеже, без «сделал/сделала»: пол неизвестен.
 // Ключ – название из labels. [обычные ru, обычные uk, 18+ ru, 18+ uk], варианты через |. Нет 18+ – берутся обычные.
 export const lines={
@@ -40,11 +41,17 @@ export const lines={
 'кастрировать':[,,'✂️ {a} щёлкает ножницами. {b} прикрывает самое дорогое!|✂️ Чик! {b} берёт партию сопрано.|✂️ {a} приносит щипцы. {b} уже в другой стране.','✂️ {a} клацає ножицями. {b} прикриває найдорожче!|✂️ Чик! {b} бере партію сопрано.|✂️ {a} приносить щипці. {b} вже в іншій країні.'],
 'прирезать':[,,'🔪 {a} точит нож об асфальт. {b}, беги, пока точит!|🔪 {a} режет, как колбасу к Новому году. {b}, тебя тонко или кубиками?|🔪 Чик по горлу и в колодец! {b} кричит из колодца: «Вай-фай тут есть?»','🔪 {a} точить ніж об асфальт. {b}, тікай, поки точить!|🔪 {a} ріже, як ковбасу до Нового року. {b}, тебе тонко чи кубиками?|🔪 Чик по горлу і в криницю! {b} гукає з криниці: «Вайфай тут є?»']
 }
+const split=x=>x?.split('|')
+// Из десяти раз примерно шесть получается, два не выходит, два – смешное. Нет такого исхода – берём смешное.
+export function outcomes(label,{lang,adult}){
+ const uk=+(lang==='uk'),x=lines[label]||[],y=acts[label]||[]
+ return {done:split(adult&&y[2+uk]||y[uk]),miss:split(y[4+uk]),fun:split(adult&&x[2+uk]||x[uk])}
+}
 export function line(label,{lang,adult,a,b}){
- const x=lines[label]
- if(!x||!['ru','uk'].includes(lang))return
- const uk=+(lang==='uk'),list=(adult&&x[2+uk]||x[uk])?.split('|')
- if(!list)return
+ if(!lines[label]||!['ru','uk'].includes(lang))return
+ const o=outcomes(label,{lang,adult}),r=Math.random()
+ if(!o.fun)return
+ const list=(r<.6?o.done:r<.8?o.miss:null)||o.fun
  // Имена вставляем функцией: знак $ в имени не должен ничего подменять.
  return list[Math.floor(Math.random()*list.length)].replace(/\{([ab])\}/g,(_,k)=>k==='a'?a:b)
 }
