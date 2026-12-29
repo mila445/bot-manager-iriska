@@ -26,7 +26,7 @@ export async function roster({db,j,chat:c,tr,send,member}){
    const cfg=db.cfg(c),rows={...cfg.ranks},owner=db.env.OWNER_ID
    if(owner&&!cfg.resigned)rows[owner]={n:6,name:cfg.creatorName}
    else delete rows[owner]
-   const titles=rankTitles(tr),online=[],pages=[]
+   const titles=rankTitles(tr),pages=[]
    let page='🍬 <b>'+tr('Команда чата','Команда чату','Chat team')+'</b>'
    const add=s=>{
      if(page.length+s.length>4000){pages.push(page);page=''}
@@ -48,8 +48,8 @@ export async function roster({db,j,chat:c,tr,send,member}){
        }
        name=name&&name!==id?name:tr('Участник','Учасник','Member')
        const here=Date.now()-(db.online?.get(c+':'+id)||0)<900000
-       if(here)online.push(escape(name))
-       members.push((here?icon(db,'online')+' ':'')+person(id,name))
+       const mark=here?'online':Date.now()-db.observingSince>=900000?'silent':null
+       members.push((mark?icon(db,mark)+' ':'')+person(id,name))
      }
      if(!members.length)continue
      const phrase=tr(...lines[n-2]).split('|')[Math.floor(Math.random()*6)]
@@ -63,7 +63,7 @@ export async function roster({db,j,chat:c,tr,send,member}){
    }
    if(!page.includes('<blockquote'))page=tr('Команды пока нет. Ответь на сообщение человека: Повысить 3',
      'Команди ще немає. Дай відповідь учаснику: Підвищити 3','No team yet. Reply to a member with Promote 3.')
-   if(online.length)add(icon(db,'online')+' '+tr('Сейчас в чате','Зараз у чаті','Active now')+' · '+online.join(', ').slice(0,3500).replace(/&\w*$/,''))
+   else add(icon(db,'online')+' '+tr('сейчас в чате','зараз у чаті','active recently')+' · '+icon(db,'silent')+' '+tr('давно не писал','давно не пише','quiet for 15 minutes'))
    j.pages=[...pages,page]
  }
  for(const page of j.pages)await send(page,{parse_mode:'HTML'})

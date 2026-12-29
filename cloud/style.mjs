@@ -1,5 +1,5 @@
 import {rankTitles} from './ranks.mjs'
-const defaults={r1:'🤡',r2:'🌱',r3:'⚔️',r4:'🔥',r5:'💎',r6:'👑',online:'🟢',warn:'⚠️',mute:'🔇',ban:'⛔',kick:'🚪',report:'🚩',
+const defaults={r1:'🤡',r2:'🌱',r3:'⚔️',r4:'🔥',r5:'💎',r6:'👑',online:'🟢',silent:'🔴',warn:'⚠️',mute:'🔇',ban:'⛔',kick:'🚪',report:'🚩',
  empty:'⬜',low:'🟥',mid:'🟨',high:'🟩'}
 const cells=['empty','low','mid','high']
 export function icon(db,key,button,preview){
@@ -37,9 +37,9 @@ export function readEmoji(m,cell){
 }
 export function design({db,m,cmd},path,tr,b,time){
  const [,act,key]=path.split('.')
- const labels=[...rankTitles(tr),...tr('В чате|Пред|Мут|Бан|Кик|Жалоба|Пусто|Тихо|Средне|Активно',
- 'У чаті|Пред|Мут|Бан|Кік|Скарга|Порожньо|Тихо|Середньо|Активно',
- 'Online|Warning|Mute|Ban|Kick|Report|Empty|Low|Medium|High').split('|')]
+ const labels=[...rankTitles(tr),...tr('В чате|Давно не писал|Пред|Мут|Бан|Кик|Жалоба|Пусто|Тихо|Средне|Активно',
+ 'У чаті|Давно не пише|Пред|Мут|Бан|Кік|Скарга|Порожньо|Тихо|Середньо|Активно',
+ 'Recent|Quiet|Warning|Mute|Ban|Kick|Report|Empty|Low|Medium|High').split('|')]
  const keys=Object.keys(defaults),draft=db.get('iconInput')
  const title=tr('🎨 Оформление','🎨 Оформлення','🎨 Appearance')
  if(act==='save'&&draft?.value&&draft.end>time){

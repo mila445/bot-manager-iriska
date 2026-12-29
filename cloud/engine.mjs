@@ -32,6 +32,7 @@ function message(u){
 }
 export class Engine {
  constructor(storage,env,tg,pace=true){
+   this.observingSince=Date.now()
    this.pace=pace
    this.sent=[]
    this.storage=storage;this.env=env;this.tg=tg

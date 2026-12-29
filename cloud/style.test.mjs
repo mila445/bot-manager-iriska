@@ -28,3 +28,14 @@ live('Квадраты, составные знаки и запасной вар
  assert.equal(p.entities.length,1)
  assert.equal(p.reply_markup.inline_keyboard[0][0].icon_custom_emoji_id,undefined)
 })
+
+live('Кружки после сна и через четверть часа',async f=>{
+ f.config({ranks:{8:{n:3,name:'Лис'}},migrated:true})
+ f.reset()
+ await f.send('Кто админ',1)
+ assert.doesNotMatch(f.last().text,/🔴 <a/)
+ await f.tick(901)
+ await f.send('Кто админ',1)
+ assert.match(f.last().text,/🔴 <a [^>]+>Лис/)
+ assert.match(f.last().text,/🟢 сейчас в чате · 🔴 давно не писал/)
+})
