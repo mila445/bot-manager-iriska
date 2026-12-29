@@ -1,8 +1,9 @@
+import {filters,toggle} from './filters.mjs'
 import {grace,editOptions} from './late.mjs'
 import {config} from './rules.mjs'
 import {greeting} from './welcome.mjs'
 import {dangerPanel,mode} from './danger.mjs'
-import {sections,groupsGuide,describe} from './guide.mjs'
+import {sections,groupsGuide,describe,demo} from './guide.mjs'
 import {accessPanel} from './access.mjs'
 import {design,icon} from './style.mjs'
 import {settings} from './warnings.mjs'
@@ -134,6 +135,10 @@ export async function menu(ctx){
    if(page)nav.push(b('‹','groups',0,page-1))
    if(list.length>page*8+8)nav.push(b('›','groups',0,page+1))
    if(nav.length)rows.push(nav)
+ }else if(path.endsWith('.demo')){
+   const f=sections.find(x=>x.key===path.split('.')[0])
+   title='🧪 '+tr(...f.name);back=f.key
+   body='<blockquote>'+ (f.key==='welcome'?greeting(cfg,tr('Лис','Лис','Fox'),tr):escape(demo(f,tr,cfg)))+'</blockquote>'
  }else if(path.startsWith('access')&&level===6&&c){
    ;({title,body,rows,back}=accessPanel(db,c,cfg,path,b,tr))
    if(path==='access')body=describe(sections.find(f=>f.key==='access'),tr,cfg)
@@ -143,7 +148,9 @@ export async function menu(ctx){
    const write=!!c&&(level>=f.rank||level===6&&isCreator)
    if(act&&!['more','powers'].includes(act)&&!write)return expired()
    title=tr(...f.name)
-   const policy=cfg.policy??={},defaults={spam:[3,15,'review'],flood:[4,1,'review'],raid:[8,20,'review']}
+   const policy=cfg.policy??={}
+   let panelAct=act
+   const configurable=['spam','flood','words'].includes(key)
    if(key==='log'&&act==='unlink'){
      bind(db,c)
      delete cfg.dest
@@ -152,12 +159,12 @@ export async function menu(ctx){
    }
    if(act==='toggle'){
      const on=arg==='1'
-     ;(cfg.flags??={})[key]=on
-     if(key==='raid'&&!on)cfg.raidVersion=(cfg.raidVersion||0)+1
-     if(defaults[key])policy[key]=on?defaults[key]:null
+     if(on&&configurable&&!policy[key]&&!cfg.previous?.[key]&&!cfg.wordAction)panelAct='first'
+     toggle(cfg,key,on)
      if(key==='ai'){cfg.ai=on?'review':null;if(!on)cfg.abuse=false}
      db.save(c,cfg)
    }
+   const options=write&&configurable&&act!=='more'?filters(db,c,cfg,key,panelAct,arg,b,tr):[]
    const panel=key==='danger'&&write?dangerPanel(db,c,cfg,act,arg,tr,b):null
    if(panel)rows.push(...panel.rows)
    if(key==='late'&&write&&act!=='more'){
@@ -173,12 +180,19 @@ export async function menu(ctx){
    const on=key==='danger'?mode(cfg)!=='off':enabled(cfg,key)
    title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
    body=panel?.body||describe(f,tr,cfg)
-   if(act==='more'||act==='powers'){
+   if(key==='ranks')body+='\n'+tr('1 · без наказаний\n2 · мут\n3 · пред\n4 · ранги\n5 · кик и бан\n6 · настройки','1 · без покарань\n2 · мут\n3 · пред\n4 · ранги\n5 · кік і бан\n6 · налаштування','1 · no sanctions\n2 · mute\n3 · warn\n4 · ranks\n5 · kick and ban\n6 · settings')
+   if(options.length&&['actions','numbers','count','seconds','confirm','first'].includes(panelAct)){
      back=key
-     body='<blockquote expandable>'+escape(act==='powers'?rights(tr):details(f,tr))+'</blockquote>'
+     if(['actions','first'].includes(panelAct))body+='\n'+tr('Что делать, когда поймаю?','Що робити, коли спіймаю?','What should I do when this happens?')
+     if(panelAct==='confirm')body+='\n'+tr('Банить автоматически?','Блокувати автоматично?','Automatically ban members?')
+     rows.push(...options)
+   }else if(act==='more'||act==='powers'){
+     back=key
+     body='<blockquote expandable>'+escape(act==='powers'?rights(tr):details(f,tr,cfg))+'</blockquote>'
    }else{
      if(write&&!fixed.includes(key)&&!['log','adult'].includes(key)&&(key!=='words'||policy.rules?.length))rows.push([b(on?tr('Выключить','Вимкнути','Turn off'):tr('Включить',
        'Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'danger':'success')])
+     rows.push(...options)
      if(write&&['rules','words','welcome'].includes(key)){
        if(cmd.cmd==='input'&&key==='welcome'){
          cfg.welcome=m.text.slice(0,500);db.save(c,cfg)
@@ -186,7 +200,7 @@ export async function menu(ctx){
        }
        if(cmd.cmd==='input'&&key==='words'){
          const updated=config(policy,'trigger word | '+m.text.replaceAll('|','')+' | review')
-         if(updated){cfg.policy=updated;db.save(c,cfg)}
+         if(updated){updated.rules.at(-1)[2]=cfg.wordAction||'review';cfg.policy=updated;db.save(c,cfg)}
          else{body+='\n⚠️';j.retryInput=true}
        }
        if(cmd.cmd==='input'&&key==='rules'){
@@ -206,6 +220,7 @@ export async function menu(ctx){
        }
        if(key==='welcome')body+='\n'+tr('{имя} — упоминание, {чат} — название. Так увидит чат:','{имя} — згадка, {чат} — назва. Вигляд у чаті:','{имя} mentions the newcomer, {чат} is the group name. Preview:')+'\n'+greeting(cfg,tr('Лис','Лис','Fox'),tr)
        else if(!j.pendingRules)body+='\n'+escape(key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ')||'—')
+       if(key==='words'&&cmd.cmd==='input'&&!j.retryInput)body=describe(f,tr,cfg)+'\n'+escape(cfg.policy.rules.map(x=>x[1]).join(', ').slice(0,250))
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(key==='log'&&cfg.dest){
@@ -238,24 +253,20 @@ export async function menu(ctx){
        if(act==='auto')cfg.fightAuto=arg==='1'
        if(['firstMinutes','secondMinutes'].includes(act))cfg[act]=+arg
        db.save(c,cfg)
+       body=describe(f,tr,cfg)
        rows.push([b(cfg.fightAuto?tr('Только звать','Лише кликати','Alerts only'):tr('Разрешить мут','Дозволити мут','Allow mutes'),
          'fights.auto.'+Number(!cfg.fightAuto),c,page,'danger')])
-       body+='\n'+(cfg.fightAuto?tr('Сначала предупрежу, потом дам мут.','Спершу попереджу, потім дам мут.','First a warning, then a mute.'):
-         tr('После предупреждения позову команду. Мут выключен.','Після попередження покличу команду. Мут вимкнено.',
-           'After a warning I alert staff. Mutes are off.'))
-       body+='\n① '+tr('Мут тому, кто начал','Мут тому, хто почав','Mute for the starter')+' · '+span((cfg.firstMinutes||15)*60,tr)
-       body+='\n② '+tr('Мут второму','Мут другому','Mute for the responder')+' · '+span((cfg.secondMinutes||5)*60,tr)
        for(const k of ['firstMinutes','secondMinutes'])rows.push([5,15,30,60].map(n=>b((k==='firstMinutes'?'① ':'② ')+((cfg[k]||
          (k==='firstMinutes'?15:5))===n?'✓ ':'')+span(n*60,tr),'fights.'+k+'.'+n)))
      }
      if(key==='warns'){
        const panel=settings(cfg,tr,(text,x)=>b(text,'warns.set.'+x),act==='set'?arg:null)
        if(act==='set')db.save(c,cfg)
-       body+='\n'+panel.text
+       body=describe(f,tr,cfg)
        if(write)rows.push(...panel.rows)
      }
      if(write&&key==='reports'){
-       if(act==='minutes'){cfg.reportMinutes=+arg;db.save(c,cfg)}
+       if(act==='minutes'){cfg.reportMinutes=+arg;db.save(c,cfg);body=describe(f,tr,cfg)}
        rows.push([5,15,30,60].map(n=>b((n===(cfg.reportMinutes||15)?'✓ ':'')+span(n*60,tr),'reports.minutes.'+n)))
      }
      if(key==='language')rows.push([b(tr('Язык меню','Мова меню','Menu language'),'locale',0)])
@@ -275,6 +286,8 @@ export async function menu(ctx){
      if(f.example)rows.push([b(tr('📖 Подробнее','📖 Докладніше','📖 Learn more'),key+'.more')])
    }
  }
+ const current=sections.find(s=>s.key===path.split('.')[0])
+ if(current&&back!==current.key&&!path.endsWith('.demo')&&(!path.startsWith('access.')||path==='access'))rows.push([b(tr('🧪 Пример','🧪 Приклад','🧪 Example'),current.key+'.demo')])
  if(path!=='main'&&(lang||path!=='locale')){
    const buttons=rows.flat()
    // Готовые ряды («Мут, Кик, Бан» и сроки под ними) не перемешиваем, листаем только длинные списки.

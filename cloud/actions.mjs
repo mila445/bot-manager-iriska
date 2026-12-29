@@ -190,7 +190,7 @@ export async function execute(db,j){
      // После удаления повторяем только отчёт. До удаления проверяем права заново.
      const eligible=j.reportOnly?j.deleted:[]
      if(!j.reportOnly)for(const entry of j.batch){
-       if(policy.policy?.except?.includes(entry.target))continue
+       if(policy.policy?.except?.includes(entry.target)||rank(db,c,entry.target)>0)continue
        const a=await member(c,entry.target)
        if(present(a)&&!a.user?.is_bot)eligible.push({...entry,name:entry.name||a.user?.first_name})
      }
@@ -306,6 +306,7 @@ export async function execute(db,j){
      hit.section==='flood'?tr('слишком быстро пишет','пише занадто швидко','posting too fast'):
      hit.section==='words'?tr('запретное слово','заборонене слово','blocked word'):hit.reason
    const channel=!!m.sender_chat,target=raid?0:uid
+   if(['spam','flood','words'].includes(hit.section)&&rank(db,chat,uid)>0)return
    if(j.batch)return moderate({c:chat,target,op:'delete',reason})
    if(!working(cfg))return
    if(channel&&(await call('getChat',{chat_id:chat})).linked_chat_id===uid)return

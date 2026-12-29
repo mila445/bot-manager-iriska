@@ -104,3 +104,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - Общий журнал — journal.mjs, shared.test.mjs. dest:журнал хранит список групп или старый номер, writing:журнал связывает доказательство с записью, digest:чат собирает сводку, anonymous:чат ограничивает подсказки.
 - `wave.mjs`, wave.test.mjs — wave:событие хранит волну сутки, signal:чат:отпечаток и arrivals:чат связывают повторы, pardoned:чат — снятые муты, series:чат:автор:тип — счётчик спама и флуда. raidVersion останавливает старые волны.
 - `until.test.mjs` — срок по Киеву и причина мута. muteNotice:чат ограничивает объявления автоматического мута.
+- `explain.mjs`, `filters.mjs`, explain.test.mjs — пояснения по текущим настройкам, выбор сроков и наказаний. previous и wordAction сохраняют выбор после выключения.

@@ -37,3 +37,8 @@ for(const lang of ['uk','en']){
  for(const t of ['помощь','мут 10 флуд','пред','жалоба','ранги'])await go(lang,t,{cfg:{lang},reply:true})
 }
 for(const danger of ['call','quiet','off'])await go(danger,'ищу девочку 14 лет',{who:7,cfg:{flags:{danger}}})
+import {sections,describe} from './guide.mjs'
+for(const key of ['spam','flood','raid','words','late','log','warns','ranks','welcome','pairs']){
+ const f=sections.find(x=>x.key===key)
+ console.log('▶',f.name[0],'\n'+describe(f,r=>r,{}).replace(/<[^>]*>/g,''))
+}

@@ -1,3 +1,4 @@
+import {toggle} from './filters.mjs'
 import {muteEnd} from './journal.mjs'
 import {grace,editOptions} from './late.mjs'
 import {line} from './roleplay.mjs'
@@ -127,7 +128,8 @@ export function protection(ctx){
      return ack('✓').then(()=>send(tr(...f.name)+'\n'+tr(...f.info),markup(buttons)))
    }
    if(!['flood','spam','raid'].includes(kind))return
-   spec=kind+' '+(choice==='off'?'off':{flood:'4 1',spam:'3 15',raid:'8 20'}[kind])
+   cfg.policy=old
+   toggle(cfg,kind,choice==='on');db.save(chat,cfg)
  }
  if(key(spec.split(' ')[0])==='test'){
    const hit=trigger({text:spec.split(' ').slice(1).join(' ')},old.rules)
@@ -142,6 +144,7 @@ export function protection(ctx){
    if(old.raid&&!policy.raid)cfg.raidVersion=(cfg.raidVersion||0)+1
    for(const key of ['flood','spam','raid','words']){
      const field=key==='words'?'rules':key
+     if(key!=='words'&&old[field]&&!policy[field])(cfg.previous??={})[field]=old[field]
      if(cfg.flags&&JSON.stringify(policy[field])!==JSON.stringify(old[field]))delete cfg.flags[key]
    }
    db.save(chat,{...cfg,policy:{...policy,lang:db.get('lang:'+actor,policy.lang||'ru')}})

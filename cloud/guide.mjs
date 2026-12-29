@@ -1,3 +1,4 @@
+import {explain} from './explain.mjs'
 import {threshold} from './access.mjs'
 import {rankTitles} from './ranks.mjs'
 import {escape} from './person.mjs'
@@ -161,7 +162,13 @@ const audience={
    'Журнал для команди необов’язковий. Скарги розглядають у самій групі.|'+
    'The staff log is optional. Reports are handled in the group itself.')
 }
-export function details(f,tr){
+export function details(f,tr,cfg={}){
+ if(['spam','flood','raid','late','words'].includes(f.key)){
+   const lines=describe(f,tr,cfg).replace(/<[^>]*>/g,'').split('\n')
+   lines.push(tr(...tips[f.key].split('|')))
+   if(f.key==='raid')lines.push(tr('Новичок — меньше суток или 5 сообщений. Мут только при пороге новичков и ссылке, повторе или совместном входе.','Новачок — менш як доба або 5 повідомлень. Мут лише за порога новачків і посилання, повтору або спільного входу.','New means under one day or five posts. Mute only after the newcomer threshold and a link, repeat or shared arrival.'))
+   return lines.join('\n')
+ }
  const scope=audience[f.key]?tr(...audience[f.key].split('|')):tr('Настройка действует только в этой группе. Другие чаты не затронет.',
    'Налаштування діє лише в цій групі. Інших чатів не зачепить.',
    'This setting applies to members of this group only. Other chats stay unchanged.')
@@ -233,17 +240,32 @@ export const sections=groupsGuide.flatMap(([,keys])=>keys.split(' ').map(key=>{
  return f||{key,name:extra[key][0].split('|'),info:extra[key][1].split('|'),rank:6}
 }))
 export function describe(f,tr,cfg){
- const k=f.key,ex=examples(k,tr),op=usage[k]?.split('|')[0]
- const n=op?threshold(cfg,op):f.rank
- const role=k==='adult'?tr('Создатель группы','Творець групи','Group creator'):
-   n?rankTitles(tr)[Math.min(n,6)-1]:tr('Все участники','Усі учасники','All members')
- const how=k==='danger'?tr('Выбери, куда присылать сигнал, или отключи его.','Обери, куди надсилати сигнал, або вимкни його.',
-   'Choose where alerts go or turn them off.'):ex.length?ex.join('\n'):k==='ask'?tr('Ириска, который час?','Іриска, котра година?','Iriska, what time is it?'):
-   f.example?tr(...f.example):tr('Выбери команду ниже.','Обери команду нижче.','Choose a command below.')
- const text=tr(...f.info)+(f.example?'. '+tr(...f.example):'')
- const tip=extra[k]?tr(...extra[k][2].split('|')):tr(...tips[k].split('|'))
- const block=(title,s)=>'<b>'+title+'</b>\n<blockquote>'+escape(s)+'</blockquote>'
- return [escape(text),block(tr('Как пользоваться','Як користуватися','How to use'),how),
-   block(tr('Кто может','Хто може','Who can use it'),role+(n&&n<6&&k!=='adult'?tr(' и выше',' і вище',' or higher'):'')),
-   block(tr('Полезно знать','Варто знати','Good to know'),tip)].join('\n\n')
+ return explain(f,tr,cfg,examples(f.key,tr),usage[f.key]?.split('|')[0])
+}
+export function demo(f,tr,cfg){
+ if(f.key==='welcome')return tr('Привет, Лис! Добро пожаловать в «Чай»','Привіт, Лис! Вітаємо в «Чай»','Hello, Fox! Welcome to “Tea”')
+ if(f.key==='raid')return tr('🚧 Рейд. Убираю повторы.','🚧 Рейд. Прибираю повтори.','🚧 Raid. Removing repeats.')
+ if(f.key==='warns')return tr('⚠️ Лис, пред 1/3 · флуд','⚠️ Лис, пред 1/3 · флуд','⚠️ Fox, warning 1/3 · flood')
+ if(f.key==='pairs')return tr('💍 Лис, что скажешь? На ответ 10 минут.','💍 Лис, що скажеш? Маєш 10 хвилин.','💍 Fox, what do you say? You have 10 minutes.')
+ if(f.key==='ask')return tr('🔮 Лис поёт: 87%\nКот уже просит автограф.','🔮 Лис співає: 87%\nКіт уже просить автограф.','🔮 Fox sings: 87%\nThe cat wants an autograph.')
+ const samples={
+   rules:'📋 Правила · Без рекламы|📋 Правила · Без реклами|📋 Rules · No ads',
+   staff:'🟢 Лис · 🔴 Сова|🟢 Лис · 🔴 Сова|🟢 Fox · 🔴 Owl',
+   ranks:'⚔️ Лис теперь модератор|⚔️ Лис тепер модератор|⚔️ Fox is now a moderator',
+   profile:'👤 Лис · 17 сообщений|👤 Лис · 17 повідомлень|👤 Fox · 17 messages',
+   bio:'🏷 Теперь в профиле ты · Сова|🏷 Тепер у профілі ти · Сова|🏷 Your profile name is now · Owl',
+   rep:'💛 Лис · +1|💛 Лис · +1|💛 Fox · +1',
+   awards:'🏆 Лис получает награду за помощь|🏆 Лис отримує нагороду за допомогу|🏆 Fox earns a helping hand award',
+   reports:'🚩 Жалоба · нарушитель Лис|🚩 Скарга · порушник Лис|🚩 Report · Fox',
+   late:'✏ Поздняя правка удалена · Лис · через 3 ч|✏ Пізню правку видалено · Лис · через 3 год|✏ Late edit deleted · Fox · after 3 h',
+   log:'📒 Мут · 10 мин · Лис · флуд|📒 Мут · 10 хв · Лис · флуд|📒 Mute · 10 min · Fox · flood',
+   notes:'📝 Торг · Договоритесь о цене|📝 Торг · Домовтеся про ціну|📝 Trade · Agree on a price',
+   draw:'🎁 Книга · Участвовать|🎁 Книга · Взяти участь|🎁 Book · Enter',
+   top:'🏆 Лис · 22 сообщения|🏆 Лис · 22 повідомлення|🏆 Fox · 22 messages',
+   inactive:'Неактив за 30 дн. · 2|Неактив за 30 дн. · 2|Inactive for 30 days · 2',
+   penalties:'🔇 Лис молчит 10 минут, до 18:12 · флуд|🔇 Лис мовчить 10 хвилин, до 18:12 · флуд|🔇 Fox muted for 10 minutes until 18:12 · flood'
+ }
+ if(samples[f.key])return tr(...samples[f.key].split('|'))
+ if(['spam','flood','words'].includes(f.key))return tr('Лис','Лис','Fox')+' · '+describe(f,tr,cfg).split('\n')[2].split(' · ').slice(1).join(' · ')
+ return f.example?tr(...f.example):tr(...extra[f.key][2].split('|'))
 }
