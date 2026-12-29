@@ -150,7 +150,7 @@ export async function menu(ctx){
  }else if(path.startsWith('ranks.')&&path!=='ranks.more'&&level>=5&&c){
    ;({title,body,rows,back}=rankPanel(db,c,cfg,actor,path,b,tr))
  }else if(/^learn(\.|$)/.test(path)&&level===6&&c){
-   ;({title,body,rows,back}=learnPanel(db,c,cfg,path.split('.')[1],b,tr,escape))
+   ;({title,body,rows,back}=learnPanel(db,c,cfg,path,b,tr,escape))
  }else if(path.startsWith('access')&&level===6&&c){
    ;({title,body,rows,back}=accessPanel(db,c,cfg,path,b,tr))
    if(path==='access')body=describe(sections.find(f=>f.key==='access'),tr,cfg)

@@ -18,7 +18,7 @@ import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather,departed} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect,splitLegacyWords} from './rules.mjs'
-import {snapshot,tidy} from './lessons.mjs'
+import {snapshot,tidy,ponder,judged} from './lessons.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
 const short=['help','settings','staff','plan','language','rp']
@@ -45,6 +45,7 @@ export class Engine {
    for(const query of [
      'CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY,v TEXT) WITHOUT ROWID',
      'CREATE TABLE IF NOT EXISTS lessons(c INTEGER,at INTEGER,u INTEGER,act TEXT,secs INTEGER,why TEXT,kind TEXT,x TEXT)',
+     'CREATE TABLE IF NOT EXISTS verdicts(id INTEGER PRIMARY KEY,admin INTEGER,own TEXT,v TEXT,expl TEXT,tries INTEGER DEFAULT 0)',
      'CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,due INTEGER,body TEXT)',
      'CREATE TABLE IF NOT EXISTS done(id INTEGER PRIMARY KEY,stamp INTEGER)',
      'CREATE TABLE IF NOT EXISTS receipts(charge TEXT PRIMARY KEY,v TEXT) WITHOUT ROWID'
@@ -133,9 +134,11 @@ export class Engine {
        this.persist(job)
        return await this.work(job)
      }
+     if(x.judged!==undefined)return judged(this,x.judged,x.result)
      if(!x.update)return
      this.stats.worker++
-     return await this.accept(x.update,x.url)
+     // Ничего срочного – обдумать один пример из учёбы.
+     return await this.accept(x.update,x.url)||ponder(this)
    }finally{
      this.stats.gb+=(Date.now()-start)*.000128
      if(this.env.OWNER_ID)await this.notify()

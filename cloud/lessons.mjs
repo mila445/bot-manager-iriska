@@ -1,6 +1,6 @@
 // Учёба: молча записываем, что и почему сделала команда. ТОЛЬКО запись.
 // Владелец запретил пользоваться выученным, пока сам не разрешит: читать отсюда можно лишь меню и тестам.
-import {redact,minor} from './ai.mjs'
+import {redact,minor,reserve} from './ai.mjs'
 const DAYS=90,MAX=2000
 const now=()=>Math.floor(Date.now()/1000)
 export const learning=cfg=>cfg.flags?.learn!==false
@@ -16,31 +16,119 @@ export function learn(db,c,lesson,{target,op,seconds=0,reason='',by}){
  if(!lesson||!by||!learning(db.cfg(c)))return
  db.exec('INSERT INTO lessons(c,at,u,act,secs,why,kind,x) VALUES(?,?,?,?,?,?,?,?)',c,now(),target||0,op,seconds,
    reason==='—'?'':redact(String(reason||'')).slice(0,120),lesson.kind||'text',lesson.x||'')
+ const {id}=db.exec('SELECT MAX(rowid) id FROM lessons')[0]
+ db.exec('INSERT OR REPLACE INTO verdicts(id,admin,v,tries) VALUES(?,?,?,0)',id,by,lesson.x?null:'unsure')
+ db.thinking=true
 }
-// Сняли наказание в первые десять минут – значит, выдали по ошибке. Плохой пример не учим.
-export const unlearn=(db,c,target)=>db.exec('DELETE FROM lessons WHERE c=? AND u=? AND at>?',c,target,now()-600)
+const orphans=db=>db.exec('DELETE FROM verdicts WHERE id NOT IN (SELECT rowid FROM lessons)')
+// Сняли наказание в первые десять минут – значит, выдали по ошибке. Плохой пример не учим,
+// а если снял другой человек, это минус к ровности того, кто выдал.
+export function unlearn(db,c,target,by){
+ const rows=db.exec('SELECT rowid id FROM lessons WHERE c=? AND u=? AND at>?',c,target,now()-600)
+ if(!rows.length)return
+ const undone=db.get('undone:'+c,{})
+ for(const {id} of rows){
+   const admin=db.exec('SELECT admin FROM verdicts WHERE id=?',id)[0]?.admin
+   if(admin&&admin!==by)undone[admin]=(undone[admin]||0)+1
+   db.exec('DELETE FROM lessons WHERE rowid=?',id)
+ }
+ db.set('undone:'+c,undone);orphans(db)
+}
+// Сравнение – расчёт, а не ИИ. fair – сошлись, harsh и soft – разница в силе, wrong – наказан ни за что, unsure – по тексту не понять.
+const power={allow:0,delete:1,warn:2,mute:3,kick:4,ban:5}
+export function compare({act,why='',x=''},own,sure=1){
+ const a=power[act],b=power[own],d=a-b
+ if(!d||a&&b&&Math.abs(d)<3)return 'fair'
+ if(sure<.6||/флуд|спам|повтор|flood|spam|опять|снова|знову/i.test(why)&&!b||x.trim().split(/\s+/).length<2)return 'unsure'
+ return !b?'wrong':d>0?'harsh':'soft'
+}
+const DAILY=80
+// Берёт один необдуманный пример. Решения админа модель не видит, иначе она просто соглашается.
+export function ponder(db){
+ if(db.thinking===false||!db.env.AI||now()-(db.thought||0)<20||(db.stats.judge||0)>=DAILY)return
+ const row=db.exec('SELECT l.rowid id,l.c,l.act,l.why,l.x,v.own,v.tries FROM verdicts v JOIN lessons l ON l.rowid=v.id WHERE v.v IS NULL AND v.tries<4 ORDER BY l.at DESC LIMIT 1')[0]
+ if(!row){db.thinking=false;return}
+ const cfg=db.cfg(row.c)
+ const precedents=db.exec("SELECT l.x,l.act,v.own,v.v FROM verdicts v JOIN lessons l ON l.rowid=v.id WHERE l.c=? AND v.v IN ('admin','iriska') ORDER BY l.at DESC LIMIT 6",row.c)
+   .map(p=>({text:p.x.slice(0,120),action:p.v==='admin'?p.act:p.own}))
+ const data={text:row.x,rules:redact(cfg.rulesText||'').slice(0,400),precedents,
+   // Самопроверка: не сошлась с админом – думает второй раз, уже зная его довод.
+   ...(row.own?{objection:row.act+(row.why?' · '+row.why:'')}:{})}
+ if(!reserve(db.stats,row.c,'judge',data,db.env.CHAT_COUNT))return
+ db.thought=now();db.stats.judge=(db.stats.judge||0)+1;db.set('day',db.stats)
+ db.exec('UPDATE verdicts SET tries=tries+1 WHERE id=?',row.id)
+ return {type:'judge',id:row.id,data}
+}
+export function judged(db,id,result){
+ if(!result)return
+ const row=db.exec('SELECT l.act,l.why,l.x,v.own,v.v FROM verdicts v JOIN lessons l ON l.rowid=v.id WHERE v.id=?',id)[0]
+ if(!row||row.v)return
+ let v=compare(row,result.action,result.sure)
+ if(!['fair','unsure'].includes(v)&&!row.own)v=null // спорное: сначала перепроверить себя
+ db.exec('UPDATE verdicts SET own=?,v=?,expl=? WHERE id=?',result.action,v,redact(result.why),id)
+}
 export function tidy(db){
  db.exec('DELETE FROM lessons WHERE at<?',now()-DAYS*86400)
  // Через сутки пример уже ни с кем не связан.
  db.exec('UPDATE lessons SET u=0 WHERE u<>0 AND at<?',now()-86400)
+ db.thinking=true
  for(const {c} of db.exec('SELECT c FROM lessons GROUP BY c HAVING COUNT(*)>?',MAX))
    db.exec('DELETE FROM lessons WHERE c=? AND rowid NOT IN (SELECT rowid FROM lessons WHERE c=? ORDER BY at DESC LIMIT ?)',c,c,MAX)
+ orphans(db)
 }
-export function learnPanel(db,c,cfg,act,b,tr,escape){
+// Ровность: доля решений, где логика сошлась или владелец подтвердил. Отменённые другими – минус.
+export function steadiness(db,c){
+ const undone=db.get('undone:'+c,{}),by={}
+ for(const {admin,v,n} of db.exec('SELECT v.admin,v.v,COUNT(*) n FROM verdicts v JOIN lessons l ON l.rowid=v.id WHERE l.c=? GROUP BY v.admin,v.v',c)){
+   const x=by[admin]??={good:0,bad:0}
+   if(['fair','admin'].includes(v))x.good+=n
+   else if(['wrong','iriska'].includes(v))x.bad+=n
+   else if(['harsh','soft'].includes(v))x.bad+=n/2
+ }
+ for(const [admin,n] of Object.entries(undone))(by[admin]??={good:0,bad:0}).bad+=n
+ return Object.entries(by).map(([admin,{good,bad}])=>({admin,n:Math.round(good+bad),rate:good+bad?Math.round(good/(good+bad)*100):0})).filter(x=>x.n)
+   .sort((a,b)=>a.rate-b.rate)
+}
+const disputed="v.v IN ('wrong','harsh','soft')"
+export function learnPanel(db,c,cfg,path,b,tr,escape){
+ const [,act,arg,who]=path.split('.')
  if(act==='on'||act==='off'){(cfg.flags??={}).learn=act==='on';db.save(c,cfg)}
- if(act==='wipe')db.exec('DELETE FROM lessons WHERE c=?',c)
- const on=learning(cfg),names={mute:tr('мут','мут','mute'),warn:tr('пред','пред','warning'),ban:tr('бан','бан','ban'),kick:tr('кик','кік','kick'),
-   delete:tr('удаление','видалення','deletion'),allow:tr('всё в порядке','усе гаразд','allowed')}
- const total=db.exec('SELECT act,COUNT(*) n FROM lessons WHERE c=? GROUP BY act ORDER BY n DESC',c)
- const last=db.exec('SELECT act,why,kind,x FROM lessons WHERE c=? ORDER BY at DESC LIMIT 5',c)
- const sum=total.reduce((a,r)=>a+r.n,0)
- const body=tr('Смотрю, за что команда наказывает, и запоминаю. <b>Сама этим не пользуюсь и ничего не решаю.</b>','Дивлюся, за що команда карає, і запам’ятовую. <b>Сама цим не користуюся й нічого не вирішую.</b>',
-   'I watch what the team punishes and take notes. <b>I do not use this or decide anything.</b>')+
-   '\n\n'+tr('Примеров','Прикладів','Examples')+' · '+sum+(sum?' ('+total.map(r=>(names[r.act]||r.act)+' '+r.n).join(', ')+')':'')+
-   (last.length?'\n<blockquote expandable>'+last.map(r=>'«'+escape((r.x||r.kind).slice(0,70))+'» → '+(names[r.act]||r.act)+(r.why?' · '+escape(r.why.slice(0,50)):'')).join('\n')+'</blockquote>':'')+
-   '\n'+tr('Имена, ссылки и номера скрываю. Храню 90 дней.','Імена, посилання й номери приховую. Зберігаю 90 днів.','Names, links and numbers are hidden. Kept for 90 days.')
+ if(act==='wipe'){db.exec('DELETE FROM lessons WHERE c=?',c);orphans(db);db.del('undone:'+c)}
+ const names={mute:tr('мут','мут','mute'),warn:tr('пред','пред','warning'),ban:tr('бан','бан','ban'),kick:tr('кик','кік','kick'),
+   delete:tr('удалить','видалити','delete'),allow:tr('не наказывать','не карати','leave it')}
+ const title=tr('🎓 Учёба','🎓 Навчання','🎓 Learning')
+ if(act==='team'){
+   const list=steadiness(db,c)
+   return {title:title+' · '+tr('ровность команды','рівність команди','team consistency'),back:'learn',rows:[],
+     body:(list.length?list.slice(0,30).map(x=>escape(cfg.ranks?.[x.admin]?.name||(String(x.admin)===String(db.env.OWNER_ID)?tr('Владелец','Власник','Owner'):x.admin))+' · '+
+       (x.n<10?tr('мало данных','мало даних','not enough data'):x.rate+'%')+' · '+x.n).join('\n'):tr('Пока не с чем сравнивать.','Поки немає що порівнювати.','Nothing to compare yet.'))+
+       '\n\n'+tr('Процент – как часто решения сходятся с логикой. Это подсказка, а не приговор: ИИ видит только текст.','Відсоток – як часто рішення збігаються з логікою. Це підказка, а не вирок: ШІ бачить лише текст.',
+         'How often decisions match the logic. A hint, not a verdict: AI sees text only.')}
+ }
+ if(act==='boss'&&['admin','iriska','unsure'].includes(who))
+   db.exec('UPDATE verdicts SET v=? WHERE id=? AND id IN (SELECT rowid FROM lessons WHERE c=?)',who,+arg,c)
+ if(['argue','boss'].includes(act)){
+   const x=db.exec('SELECT l.rowid id,l.x,l.act,l.why,v.own,v.expl FROM verdicts v JOIN lessons l ON l.rowid=v.id WHERE l.c=? AND '+disputed+' ORDER BY l.at DESC LIMIT 1',c)[0]
+   if(!x)return {title:'⚖️ '+tr('Спорные','Спірні','Disputed'),body:tr('Спорных решений нет.','Спірних рішень немає.','No disputed decisions.'),rows:[],back:'learn'}
+   return {title:'⚖️ '+tr('Кто прав?','Хто правий?','Who is right?'),back:'learn',
+     body:'<blockquote>'+escape(x.x)+'</blockquote>\n'+tr('Админ','Адмін','Admin')+' · '+names[x.act]+(x.why?' · '+escape(x.why):'')+
+       '\n'+tr('Ириска','Іриска','Iriska')+' · '+names[x.own]+(x.expl?' · '+escape(x.expl):''),
+     rows:[[b(tr('Админ прав','Адмін правий','Admin is right'),'learn.boss.'+x.id+'.admin'),b(tr('Права Ириска','Іриска права','Iriska is right'),'learn.boss.'+x.id+'.iriska')],
+       [b(tr('Непонятно, убрать','Незрозуміло, прибрати','Unclear, skip'),'learn.boss.'+x.id+'.unsure')]]}
+ }
+ const on=learning(cfg),count=Object.fromEntries(db.exec("SELECT COALESCE(v.v,'new') v,COUNT(*) n FROM lessons l LEFT JOIN verdicts v ON v.id=l.rowid WHERE l.c=? GROUP BY 1",c).map(r=>[r.v,r.n]))
+ const n=(...k)=>k.reduce((a,x)=>a+(count[x]||0),0)
+ const sum=Object.values(count).reduce((a,x)=>a+x,0),good=n('fair','admin','iriska'),argue=n('wrong','harsh','soft'),same=n('fair','admin'),done=same+argue+n('iriska')
+ const body=tr('Смотрю, за что команда наказывает, и обдумываю: решаю сама, потом сравниваю. <b>Сама этим не пользуюсь и никого не наказываю.</b>',
+   'Дивлюся, за що команда карає, і обмірковую: вирішую сама, потім порівнюю. <b>Сама цим не користуюся й нікого не караю.</b>',
+   'I watch what the team punishes and think it over: I decide first, then compare. <b>I do not act on it.</b>')+
+   '\n\n<blockquote>'+[[tr('Примеров','Прикладів','Examples'),sum],[tr('Обдумала','Обміркувала','Considered'),done+n('unsure')],
+     [tr('Сошлась с командой','Збіглася з командою','Matched the team'),done?Math.round(same/done*100)+'%':'—'],
+     [tr('Годятся для учёбы','Придатні для навчання','Good examples'),good],[tr('По тексту не понять','З тексту не зрозуміло','Unclear from text'),n('unsure')]].map(x=>x.join(' · ')).join('\n')+'</blockquote>\n'+
+   tr('Имена, ссылки и номера скрываю. Храню 90 дней.','Імена, посилання й номери приховую. Зберігаю 90 днів.','Names, links and numbers are hidden. Kept for 90 days.')
  const rows=act==='ask'?[[b(tr('Да, забыть всё','Так, забути все','Yes, forget everything'),'learn.wipe')],[b(tr('Отмена','Скасувати','Cancel'),'learn')]]:
-   [[b(on?tr('⏸ Остановить учёбу','⏸ Зупинити навчання','⏸ Pause learning'):tr('▶ Учиться','▶ Вчитися','▶ Learn'),on?'learn.off':'learn.on')],
+   [...(sum?[[b('⚖️ '+tr('Спорные','Спірні','Disputed')+' · '+argue,'learn.argue'),b('👥 '+tr('Команда','Команда','Team'),'learn.team')]]:[]),
+    [b(on?tr('⏸ Остановить учёбу','⏸ Зупинити навчання','⏸ Pause learning'):tr('▶ Учиться','▶ Вчитися','▶ Learn'),on?'learn.off':'learn.on')],
     ...(sum?[[b(tr('🗑 Забыть всё','🗑 Забути все','🗑 Forget everything'),'learn.ask')]]:[])]
- return {title:tr('🎓 Учёба','🎓 Навчання','🎓 Learning')+' · '+(on?tr('✅ идёт','✅ триває','✅ on'):tr('○ остановлена','○ зупинено','○ paused')),body,rows,back:'ai'}
+ return {title:title+' · '+(on?tr('✅ идёт','✅ триває','✅ on'):tr('○ остановлена','○ зупинено','○ paused')),body,rows,back:'ai'}
 }

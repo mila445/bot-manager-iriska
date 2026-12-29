@@ -279,7 +279,7 @@ export async function execute(db,j){
    }
    if(warning)completeWarning(ctx,task)
    record(db,j,c,target,op)
-   if(!j.applied&&by){if(undo)unlearn(db,c,target);else learn(db,c,task.lesson,{...task,op:task.op,seconds})}
+   if(!j.applied&&by){if(undo)unlearn(db,c,target,by);else learn(db,c,task.lesson,{...task,op:task.op,seconds})}
    j.applied=true;db.persist(j)
    if(j.late||j.wave)return
    j.muted=op==='mute'&&!j.warning?.failed
