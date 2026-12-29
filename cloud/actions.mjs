@@ -1,3 +1,4 @@
+import {said} from './banter.mjs'
 import {learn,unlearn} from './lessons.mjs'
 import {assist} from './manual.mjs'
 import {processWave,waveButton} from './wave.mjs'
@@ -409,7 +410,13 @@ export async function execute(db,j){
  const arg=cmd.arg||''
  if(j.type==='talk'){
    const proposal=proposed(m.text,j.result?.intent)
-   if(!proposal)return send(j.result?.answer||tr('Сейчас не могу ответить.','Зараз не можу відповісти.','I can’t answer right now.'))
+   if(!proposal){
+     // Попросили наказать, а кого или на сколько – неясно: не делаем вид, что сделали.
+     if(['mute','ban','kick','warns'].includes(j.result?.intent))return send(tr('Ответь на сообщение человека и напиши, например: Мут 30 реклама','Дай відповідь на повідомлення людини й напиши, наприклад: Мут 30 реклама','Reply to the person’s message, for example: Mute 30 ads'))
+     const r=await send(j.result?.answer||tr('Сейчас не могу ответить.','Зараз не можу відповісти.','I can’t answer right now.'))
+     if(j.result?.answer&&!j.banter){j.banter=true;said(db,chat,r?.message_id,j.sample,j.result.answer)}
+     return
+   }
    Object.assign(cmd,proposal,{natural:true})
  }
  if(mods.includes(cmd.cmd))return moderationCommand(ctx,actions)

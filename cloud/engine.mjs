@@ -1,3 +1,4 @@
+import {tone,reacted} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
@@ -380,6 +381,8 @@ export class Engine {
    const type=action.pair?'fight':named&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
+   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg))}
+   if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID))reacted(this,chat,linked.message_id,t)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
    for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)
    if(!type)return

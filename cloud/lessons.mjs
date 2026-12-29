@@ -2,6 +2,12 @@
 // Владелец запретил пользоваться выученным, пока сам не разрешит: читать отсюда можно лишь меню и тестам.
 import {redact,minor,reserve} from './ai.mjs'
 import {rank} from './ranks.mjs'
+import {talkCount} from './banter.mjs'
+// Сокращения админов: «оск» – оскорбление. Незнакомое остаётся как написано.
+const short={'оск':'оскорбление','оскор':'оскорбление','оскорб':'оскорбление','рек':'реклама','рекл':'реклама','угр':'угроза','пров':'провокация','провок':'провокация','неад':'неадекватное поведение',
+ 'неадекват':'неадекватное поведение','попр':'попрошайничество','полит':'политика','мош':'мошенничество','мошен':'мошенничество','порн':'порно','цп':'детское порно','нсфв':'порно','nsfw':'порно','род':'родные','родни':'родные',
+ 'разж':'разжигание вражды','розпал':'разжигание вражды','токс':'токсичность','капс':'капслок','фл':'флуд','сп':'спам','деанон':'личные данные','докс':'личные данные','накр':'накрутка','обр':'образа','образ':'образа','матюки':'мат','18+':'пошлость'}
+export const spell=s=>String(s||'').replace(/(?<![\p{L}\d])(?:[\p{L}]+|18\+)(?![\p{L}\d])\.?/gu,w=>short[w.toLowerCase().replace(/\.$/,'')]||w)
 const DAYS=90,MAX=2000
 const now=()=>Math.floor(Date.now()/1000)
 export const learning=cfg=>cfg.flags?.learn!==false
@@ -16,7 +22,7 @@ export function snapshot(r){
 export function learn(db,c,lesson,{target,op,seconds=0,reason='',by}){
  if(!lesson||!by||!learning(db.cfg(c)))return
  db.exec('INSERT INTO lessons(c,at,u,act,secs,why,kind,x) VALUES(?,?,?,?,?,?,?,?)',c,now(),target||0,op,seconds,
-   reason==='—'?'':redact(String(reason||'')).slice(0,120),lesson.kind||'text',lesson.x||'')
+   reason==='—'?'':redact(spell(reason)).slice(0,120),lesson.kind||'text',lesson.x||'')
  db.thought=0
  const {id}=db.exec('SELECT MAX(rowid) id FROM lessons')[0]
  db.exec('INSERT OR REPLACE INTO verdicts(id,admin,v,tries) VALUES(?,?,?,0)',id,by,lesson.x?null:'unsure')
@@ -43,7 +49,7 @@ export function dump(db,rooms,m){
  if(!learning(db.cfg(c)))return
  const load=k=>{const s=db.get(k);return s?.end>time?s:{end:0,open:[]}}
  const apply=(id,x)=>{
-   db.exec("UPDATE lessons SET act=?,secs=?,why=? WHERE rowid=? AND act='punished'",x.act||'punished',x.secs,redact(x.why),id)
+   db.exec("UPDATE lessons SET act=?,secs=?,why=? WHERE rowid=? AND act='punished'",x.act||'punished',x.secs,redact(spell(x.why)),id)
    db.exec("UPDATE verdicts SET v=CASE WHEN v='unsure' THEN v END,own=NULL,tries=0 WHERE id=?",id);db.thought=0
  }
  // Записи другого бота (Group Help) связываем с пересылкой по ID или имени, иначе – только если рядом по времени.
@@ -190,7 +196,7 @@ const disputed="v.v IN ('wrong','harsh','soft')"
 export function learnPanel(db,c,cfg,path,b,tr,escape){
  const [,act,arg,who]=path.split('.')
  if(act==='on'||act==='off'){(cfg.flags??={}).learn=act==='on';db.save(c,cfg)}
- if(act==='wipe'){db.exec('DELETE FROM lessons WHERE c=?',c);orphans(db);db.del('undone:'+c)}
+ if(act==='wipe'){db.exec('DELETE FROM lessons WHERE c=?',c);orphans(db);db.del('undone:'+c);db.del('banter:'+c)}
  const names={mute:tr('мут','мут','mute'),warn:tr('пред','пред','warning'),ban:tr('бан','бан','ban'),kick:tr('кик','кік','kick'),
    delete:tr('удалить','видалити','delete'),punished:tr('наказать','покарати','punish'),allow:tr('не наказывать','не карати','leave it')}
  const title=tr('🎓 Учёба','🎓 Навчання','🎓 Learning')
@@ -225,9 +231,11 @@ export function learnPanel(db,c,cfg,path,b,tr,escape){
      [tr('Сошлась с командой','Збіглася з командою','Matched the team'),done?Math.round(same/done*100)+'%':'—'],
      [tr('Годятся для учёбы','Придатні для навчання','Good examples'),good],[tr('По тексту не понять','З тексту не зрозуміло','Unclear from text'),n('unsure')]].map(x=>x.join(' · ')).join('\n')+'</blockquote>\n'+
    tr('Имена, ссылки и номера скрываю. Храню 90 дней.','Імена, посилання й номери приховую. Зберігаю 90 днів.','Names, links and numbers are hidden. Kept for 90 days.')
+ const talk=talkCount(db,c),chatter='\n\n<b>'+tr('Общение','Спілкування','Chatting')+'</b> · '+tr('ответов ','відповідей ','replies ')+talk.n+tr(', удачных ',', вдалих ',', liked ')+talk.liked+tr(', не зашло ',', не зайшло ',', failed ')+talk.avoid+
+   '\n'+tr('Говорю, только когда зовут по имени. Засмеялись в ответ – буду шутить похоже.','Говорю, лише коли кличуть на ім’я. Засміялися у відповідь – жартуватиму схоже.','I talk only when called by name. If people laugh, I joke like that more.')
  const rows=act==='ask'?[[b(tr('Да, забыть всё','Так, забути все','Yes, forget everything'),'learn.wipe')],[b(tr('Отмена','Скасувати','Cancel'),'learn')]]:
    [...(sum?[[b('⚖️ '+tr('Спорные','Спірні','Disputed')+' · '+argue,'learn.argue'),b('👥 '+tr('Команда','Команда','Team'),'learn.team')]]:[]),
     [b(on?tr('⏸ Остановить учёбу','⏸ Зупинити навчання','⏸ Pause learning'):tr('▶ Учиться','▶ Вчитися','▶ Learn'),on?'learn.off':'learn.on')],
     ...(sum?[[b(tr('🗑 Забыть всё','🗑 Забути все','🗑 Forget everything'),'learn.ask')]]:[])]
- return {title:title+' · '+(on?tr('✅ идёт','✅ триває','✅ on'):tr('○ остановлена','○ зупинено','○ paused')),body,rows,back:'ai'}
+ return {title:title+' · '+(on?tr('✅ идёт','✅ триває','✅ on'):tr('○ остановлена','○ зупинено','○ paused')),body:body+chatter,rows,back:'ai'}
 }
