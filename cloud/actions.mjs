@@ -1,7 +1,7 @@
 import {route,deliver,current} from './danger.mjs'
 import {layout} from './layout.mjs'
 import {parts,show,updateBook} from './rulebook.mjs'
-import {life} from './life.mjs'
+import {life,timeout} from './life.mjs'
 import {inactive,eligible} from './inactive.mjs'
 import {threshold} from './access.mjs'
 import {ordinary,icon} from './style.mjs'
@@ -117,6 +117,7 @@ export async function execute(db,j){
  if(j.summary)return deliver(ctx)
  if(chat<0&&!j.applied&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
  if(chat<0&&(cmd.book||j.album))return updateBook(ctx)
+ if(j.wedding)return timeout(ctx)
  if(j.lifeReply)return send(j.lifeReply,{parse_mode:'HTML'})
  if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)

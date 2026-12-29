@@ -193,7 +193,7 @@ const extra={
  'До трёх слов, до десяти наград.|До трьох слів, до десяти нагород.|Three words per award, ten awards per member.'],
  rep:['💛 Репутация|💛 Репутація|💛 Reputation','Ответь на полезное сообщение. Автор получит балл.|Відповідай на корисне повідомлення. Автор отримає бал.|Reply to a helpful message. Its author earns a point.',
  'Одному человеку раз в час. Себе нельзя.|Одній людині раз на годину. Собі не можна.|Once an hour per person. No self-votes.'],
- pairs:['💍 Браки|💍 Шлюби|💍 Marriage','Предложи брак ответом. Партнёр решает кнопкой.|Запропонуй шлюб відповіддю. Партнер вирішує кнопкою.|Reply to propose. Your partner accepts with a button.',
+ pairs:['💍 Браки|💍 Шлюби|💍 Marriage','Предложи брак ответом. Партнёр решает кнопкой. Мой брак · Свидетельство.|Запропонуй шлюб відповіддю. Партнер вирішує кнопкою. Мій шлюб · Свідоцтво.|Reply to propose. Your partner accepts with a button. My marriage · Certificate.',
  'Одна пара, десять минут на согласие.|Одна пара, десять хвилин на згоду.|One partner. Ten minutes to accept.'],
  adult:['🔞 РП 18+|🔞 РП 18+|🔞 RP 18+','Режим для взрослых групп. Ответы видит весь чат.|Режим для дорослих груп. Відповіді бачить весь чат.|For adult groups. Everyone sees the replies.',
  'Включает только создатель группы.|Вмикає лише творець групи.|Only the Telegram group owner can enable this.'],

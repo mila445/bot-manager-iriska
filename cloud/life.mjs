@@ -1,3 +1,4 @@
+import {scene,issue,certificate,duration} from './wedding.mjs'
 import {person,escape} from './person.mjs'
 import {rank} from './ranks.mjs'
 import {threshold} from './access.mjs'
@@ -53,6 +54,8 @@ export function lifeCommand(body,lines){
  if(/^(\+|спасибо|дякую|thanks)$/.test(text))return {cmd:'thanks',life:'rep'}
  const award=body.match(/^(?:наградить|нагородити|award) (.+)$/iu)
  if(award)return {cmd:'award',life:'awards',value:award[1]}
+ if(/^(мой брак|мій шлюб|my marriage)$/.test(text))return {cmd:'marriage',life:'pairs'}
+ if(/^(свидетельство|свідоцтво|certificate)$/.test(text))return {cmd:'certificate',life:'pairs'}
  if(/^(брак|шлюб|marry)$/.test(text))return {cmd:'marry',life:'pairs'}
  if(/^(развод|розлучення|divorce)$/.test(text))return {cmd:'divorce',life:'pairs'}
  const prize=body.match(/^(?:розыгрыш|розіграш|giveaway) (.+)$/iu)
@@ -78,7 +81,7 @@ export function lifeProfile(db,c,id,tr){
    }
  }
  const pair=flags.pairs&&db.get(partner(c,id))
- if(pair)lines.push('💍 '+tr('Пара','Пара','Partner')+' · '+person(pair.id,pair.name))
+ if(pair)lines.push('💍 '+tr('Пара','Пара','Partner')+' · '+[person(pair.id,pair.name),duration(pair.doc,cfg.lang)].filter(Boolean).join(' · '))
  return lines
 }
 const valid=(m,s,max)=>[...s].length<=max&&!m.entities?.some(e=>['url','text_link','mention','email'].includes(e.type))&&
@@ -97,21 +100,24 @@ export async function life(ctx,item,op,k){
  if(item){
    if(!db.get(k))return ack('⏳')
    db.del(k)
-   if(op==='skip')return ack('✓')
+   if(op==='skip'&&item.token)return ack('✓')
    const a=partner(c,item.a),b=partner(c,item.b)
    const left=db.get(a),right=db.get(b)
-   if(op==='accept'){
+   if(op==='skip')j.lifeReply=scene(tr,item,op)
+   else if(op==='accept'){
      if(left||right||rank(db,c,item.a,cfg)<threshold(cfg,'marry'))return ack('⛔')
-     db.set(a,{id:item.b,name:item.bn,token:k});db.set(b,{id:item.a,name:item.an,token:k})
+     const {a:one,b:two,an,bn}=item
+     const doc=issue(db,c,{a:one,b:two,an,bn},Date.now())
+     db.set(a,{id:two,name:bn,token:k,doc});db.set(b,{id:one,name:an,token:k,doc})
+     j.lifeReply=scene(tr,item,op)+'\n\n'+certificate(ctx,doc)
    }else{
      if(!left||!right||left.token!==item.token||right.token!==item.token||level<threshold(cfg,'divorce'))return ack('⛔')
+     j.lifeReply=scene(tr,item,op)+(left.doc?'\n'+certificate(ctx,left.doc,true):'')
      db.del(a);db.del(b)
    }
-   j.lifeReply=(op==='accept'?tr('💍 Теперь вместе','💍 Тепер разом','💍 A new couple'):tr('Брак расторгнут','Шлюб розірвано','Divorced'))+
-     ' · '+person(item.a,item.an)+' + '+person(item.b,item.bn)
    await ack('✓');return reply(j.lifeReply)
  }
- if(level<threshold(cfg,cmd.cmd))return
+ if(level<threshold(cfg,['marriage','certificate'].includes(cmd.cmd)?'marry':cmd.cmd))return
  const bad=()=>reply(tr('Проверь длину и убери ссылки.','Перевір довжину й прибери посилання.','Check the length and remove links.'))
  const saved=()=>reply(tr('✓ Сохранила','✓ Зберегла','✓ Saved'))
  if(feature==='draw')return draw(ctx)
@@ -160,9 +166,19 @@ export async function life(ctx,item,op,k){
    db.set(key,{...data,motto:cmd.value});return saved()
  }
  const cancel=[tr('Отмена','Скасувати','Cancel'),'skip']
- if(cmd.cmd==='divorce'){
+ if(['divorce','marriage','certificate'].includes(cmd.cmd)){
    const p=db.get(partner(c,actor))
    if(!p)return reply(tr('У тебя нет пары.','У тебе немає пари.','You have no partner.'))
+   if(cmd.cmd==='marriage')return reply(['💍 '+person(p.id,p.name),duration(p.doc,ctx.lang)].filter(Boolean).join(' · '))
+   if(cmd.cmd==='certificate'){
+     if(!p.doc){
+       const other=db.get(partner(c,p.id))
+       if(other?.id!==actor)return
+       other.doc=p.doc=issue(db,c,{a:actor,b:p.id,an:other.name,bn:p.name})
+       db.set(partner(c,p.id),other);db.set(partner(c,actor),p)
+     }
+     return reply(certificate(ctx,p.doc))
+   }
    j.ttl='talk'
    return card(c,tr('Расторгнуть брак?','Розірвати шлюб?','End the marriage?'),
      {life:feature,a:actor,an:m.from.first_name,b:p.id,bn:p.name,actor,token:p.token},[[[tr('Подтвердить','Підтвердити','Confirm'),'end'],cancel]],600)
@@ -200,9 +216,17 @@ export async function life(ctx,item,op,k){
      '\n<blockquote><b>'+escape(cmd.value)+'</b></blockquote>\n'+tr('Аплодисменты! Все на полке: «Мои награды»','Оплески! Усі на полиці: «Мої нагороди»','Applause! See them all: “My awards”'))
  }
  if(db.get(partner(c,actor))||db.get(partner(c,u.id)))return
- j.ttl='talk'
- const question='💍 '+person(actor,m.from.first_name)+tr(' предлагает заключить брак.',' пропонує укласти шлюб.',' proposes marriage.')+
-   '\n'+person(u.id,u.first_name)+tr(', согласны?',', погоджуєтеся?',', do you accept?')
- return card(c,question,{life:feature,a:actor,an:m.from.first_name,b:u.id,bn:u.first_name,actor:u.id},
-   [[[tr('Согласиться','Погодитись','Accept'),'accept'],cancel]],600,{parse_mode:'HTML'})
+ j.ttl='keep'
+ const offer={life:feature,a:actor,an:m.from.first_name,b:u.id,bn:u.first_name,actor:u.id}
+ await card(c,j.offer??=scene(tr,offer,'offer'),offer,
+   [[[tr('💍 Да! Согласие','💍 Так!','💍 Yes!'),'accept'],[tr('🙈 Нет','🙈 Ні','🙈 No'),'skip']]],600,{parse_mode:'HTML'})
+ const offerKey='card:'+j.token,proposal=db.get(offerKey)
+ db.persist({id:-7100000000000-j.id,m:{chat:m.chat,from:m.from,date:m.date},started:true,wedding:offerKey},proposal.expires-now())
+ await db.schedule(proposal.expires)
+}
+export async function timeout(ctx){
+ const {db,j,chat,tr,call}=ctx,item=db.get(j.wedding)
+ if(!item||!working(db.cfg(chat))||!lifeOn(db.cfg(chat),'pairs'))return
+ await call('editMessageText',{chat_id:chat,message_id:item.card,text:scene(tr,item,'timeout'),parse_mode:'HTML',reply_markup:{inline_keyboard:[]}})
+ db.del(j.wedding)
 }

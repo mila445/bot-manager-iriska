@@ -97,3 +97,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `rulebook.mjs`, `book-extra.test.mjs` — +правила, +правила ещё, -правила. chat.rulebook хранит части, chat.rulesText текст для ИИ, bookVersion защищает удаление. album:чат:автор:альбом собирается три секунды.
 - `layout.mjs`, `layout.test.mjs` — заголовки, цитаты, кнопки и проверка разметки. Для форматированных правил сохраняем исходные entities.
 - `danger.mjs`, `danger.test.mjs` — flags.danger задаёт режим срочных сигналов. dangerVersion отзывает карточки и сводки. quiet:чат хранит очередь, called:чат защищает от повторов.
+- `wedding.mjs`, wedding.test.mjs — Мой брак, Свидетельство, сцены и срок предложения в jobs. weddings:чат — номер, pair.doc — дата и варианты условий.
