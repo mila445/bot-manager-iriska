@@ -25,12 +25,12 @@ for(const old of [true,false])live('Поздравления, старожилы
    await f.send('С Новым годом!',i)
  }
  await drain(f)
- assert.equal(removed(f).length,old?0:10)
+ assert.equal(removed(f).length,0)
  assert.equal(f.list('restrictChatMember').length,0)
 })
 live('Доступ к бану, подтверждение, две волны и остановка',async f=>{
  setup(f)
- for(let i=10;i<18;i++)await f.send('Привет друзья',i)
+ for(let i=10;i<18;i++)await f.send('Налетай народ',i)
  await drain(f)
  await f.press(/Бан всем/,8);await f.tick(6)
  assert.equal(f.list('banChatMember').length,0)
@@ -38,7 +38,7 @@ live('Доступ к бану, подтверждение, две волны и
  const confirm=f.calls.findLast(x=>x.method==='editMessageText').reply_markup.inline_keyboard[0][0]
  await f.click(confirm);await f.tick(6);await f.click(confirm);await f.tick(6)
  assert.equal(f.list('banChatMember').length,8)
- for(let i=20;i<28;i++)await f.send('Привет друзья',i)
+ for(let i=20;i<28;i++)await f.send('Налетай народ',i)
  await drain(f);assert.equal(f.list('forwardMessage').length,2)
  for(let i=30;i<38;i++)await f.send('Другая волна',i)
  f.config({flags:{raid:false}});await drain(f)
@@ -89,9 +89,9 @@ live('Два рейда в общем журнале, отказ Telegram в у�
 })
 live('Администратор не дополняет семерых до порога',async f=>{
  setup(f)
- for(const i of [3,10,11,12,13,14,15,16])await f.send('Повторяю привет',i)
+ for(const i of [3,10,11,12,13,14,15,16])await f.send('Повторяю налёт',i)
  await f.tick(3);f.reset()
  assert.equal(removed(f).length,0)
- await f.send('Повторяю привет',17);await drain(f)
+ await f.send('Повторяю налёт',17);await drain(f)
  assert.equal(removed(f).length,8)
 })

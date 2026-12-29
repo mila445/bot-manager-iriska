@@ -7,6 +7,9 @@ const now=()=>Math.floor(Date.now()/1000)
 const key=id=>'wave:'+id
 const exposed=(m,t)=>!!(m.forward_origin||/@\w+|https?:|www\.|t\.me\//iu.test(t)||[...m.entities||[],...m.caption_entities||[]].some(e=>['url','text_link','mention','text_mention'].includes(e.type)))
 const immune=(db,c,u,cfg)=>u===c||u===cfg.owner||rank(db,c,u,cfg)>0||cfg.policy?.except?.includes(u)
+// Это толпа пишет одинаково и без рейда: праздник, привет, смех, лозунг. Ссылка или пересылка исключение снимает.
+const crowd=t=>t.length<=70&&(/(?:нов[а-яіїєё]*\s+(?:год|рок)|новогодн|новорічн|наступающ|наступаюч|праздник|свят(?:ом|а|ами)|рождеств|різдв|new year|christmas|поздравля|вітаю|привет|привіт|добр[а-яіїєё]*\s+(?:утр|ранк|ранок|д[её]н|дня|вечер|веч[іо]р|ноч)|спокойной ночи|добраніч|слава\s+укра|героям\s+слава|good (?:morning|night))/u.test(t)||
+ /^[ахпвоaxho\s!)(.😂🤣]+$/u.test(t))
 function wave(db,id){
  db.waves??=new Map()
  for(const [i,w] of db.waves)if(w.end<now())db.waves.delete(i)
@@ -29,7 +32,7 @@ async function schedule(db,x,delay=1){
 // Only fingerprints and eligibility hints enter the sliding window.
 export async function watch(db,id,m,cfg,w){
  const c=m.chat.id,u=m.sender_chat?.id||m.from?.id,t=norm(m.text||m.caption),time=now()
- if(!enabled(cfg,'raid')||!working(cfg)||m.query||m.edited||!u||immune(db,c,u,cfg)||t.length<8)return false
+ if(!enabled(cfg,'raid')||!working(cfg)||m.query||m.edited||!u||immune(db,c,u,cfg)||t.length<8||crowd(t)&&!exposed(m,t))return false
  const [limit,seconds]=cfg.policy.raid
  const sig=hash(t.replace(/https?:\/\/\S+/g,'url').replace(/[\p{P}\p{Cf}\s]/gu,''))
  const k='signal:'+c+':'+sig
@@ -115,7 +118,8 @@ const members=x=>Object.keys(x.people).map(Number).filter(u=>!x.people[u].exempt
 function qualifies(x,u,n){
  const a=x.people[u],fresh=members(x).filter(i=>x.people[i].fresh)
  if(fresh.length<n)return false
- return u<0||a.fresh&&(a.link||a.n>=2||a.joined&&fresh.filter(i=>{
+ // Вечный мут – только за явное: ссылка, пять и больше повторов или вход в чат за последние сутки. Кого просто раньше не видели, не мутим.
+ return u<0||a.fresh&&(a.link||a.n>=5||a.n>=2&&a.joined&&x.start-a.joined<86400||a.joined&&fresh.filter(i=>{
    const b=x.people[i];return b.joined&&Math.abs(b.joined-a.joined)<3600
  }).length>=4)
 }
