@@ -35,12 +35,18 @@ export async function journal(ctx,c,fn){
  }
  await broken(ctx,c)
 }
+export function muteEnd(j,tr,full=false){
+ if(j.forever)return tr('навсегда, пока не снимут','назавжди, доки не знімуть','indefinitely, until lifted')
+ const stamp=kyiv(j.until*1000)
+ return full?stamp:tr('до ','до ','until ')+(stamp.slice(0,5)===kyiv(Date.now()).slice(0,5)?stamp.slice(-5):stamp)
+}
 export function entry(ctx,task,label,extra){
  const {db,tr,m,j}=ctx,{c,target,by,reason,reporters}=task,cfg=db.cfg(c)
  const who=by?identity(cfg,by,m.from?.first_name):tr('Ириска','Іриска','Iriska')
  j.stamp??=Date.now()
  return ['📒 '+label,tr('Кого','Кого','Member')+ ' · '+identity(cfg,target,task.name),
-   tr('Кто','Хто','By')+ ' · '+who,reason&&reason!=='—'&&tr('За что','За що','Reason')+ ' · '+escape(reason.slice(0,500)),
+   tr('Кто','Хто','By')+ ' · '+who,j.muted&&tr('До','До','Until')+' · '+muteEnd(j,tr,true),
+   tr('За что','За що','Reason')+' · '+(reason&&reason!=='—'?escape(reason.slice(0,500)):tr('не указана','не вказано','not specified')),
    reporters&&tr('Жалоба от','Скарга від','Reported by')+ ' · '+reporters,
    extra&&escape(extra),j.gone&&tr('Сообщение уже удалено','Повідомлення вже видалено','Message already deleted'),
    tr('Когда','Коли','When')+ ' · '+kyiv(j.stamp)].filter(Boolean).join('\n')

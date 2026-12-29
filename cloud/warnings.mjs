@@ -81,7 +81,7 @@ export function warningText(ctx,task){
    tr('преды сброшены','преди скинуто','warnings cleared')
  const label=head+' '+rows.length+'/3'
  const what=consequence(policy,tr)
- const reason=task.op==='warn'&&task.reason&&task.reason!=='—'?' · '+(task.reason||'—').slice(0,200):''
+ const reason=task.op==='warn'&&task.reason&&task.reason!=='—'?' · '+(task.publicReason||task.reason||'—').slice(0,200):''
  const more=third?failed?tr('мне не хватает прав','мені бракує прав','I lack permissions'):what:
    rows.length===2?tr('Ещё один, и ','Ще один, і ','One more means ')+what:''
  return {label:label+(third?' · '+more:''),extra:third?rows.map(x=>x.reason.slice(0,150)).join(' · '):'',

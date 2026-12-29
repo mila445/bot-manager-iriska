@@ -15,7 +15,7 @@ import {record} from './activity.mjs'
 import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
 import {respond,rememberWriter} from './ask.mjs'
 import {callStaff,decide} from './calls.mjs'
-import {bufferNote,flushNotes,bind,moveLog,linkProblem,origin,working,kyiv,journal,entry,identity} from './journal.mjs'
+import {muteEnd,bufferNote,flushNotes,bind,moveLog,linkProblem,origin,working,kyiv,journal,entry,identity} from './journal.mjs'
 import {posts} from './posts.mjs'
 import {fight,sanction,undoFight} from './fights.mjs'
 import {sticker} from './stickers.mjs'
@@ -260,15 +260,30 @@ export async function execute(db,j){
    record(db,j,c,target,op)
    j.applied=true;db.persist(j)
    if(j.late||j.wave)return
-   const durationText=seconds?' · '+seconds/60+tr(' мин',' хв',' min'):''
+   j.muted=op==='mute'&&!j.warning?.failed
+   j.forever=!!task.forever
+   if(j.muted)j.ttl='penalty'
+   const durationText=seconds&&!task.forever?' · '+seconds/60+tr(' мин',' хв',' min'):''
    const info=warning&&warningText(ctx,task)
    const label=warning?info.label:tr(...actions[op])+durationText
-   const text=entry(ctx,task,label,info.extra)
+   const third=j.muted&&warning
+   const why=third?tr('третий пред','третій пред','third warning')+(reason&&reason!=='—'?' · '+reason:''):reason
+   const text=entry(ctx,{...task,reason:why},label,info.extra)
+   let notify=manual||undo||j.sanction||task.by&&j.muted
+   if(!notify&&j.muted&&!warning){
+     const key='muteNotice:'+c
+     if(j.announce===undefined){
+       j.announce=now()-db.get(key,0)>=30
+       if(j.announce)db.set(key,now())
+       db.persist(j)
+     }
+     notify=j.announce
+   }
    if(warning){
      if(task.op==='warn'&&!j.warning.third)await warningCard(ctx,task,info.text)
-     else await send('',linked(info.text),c)
-   }else if(manual||undo||j.sanction){
-     await send('',{...linked(sanctionText(task,ctx)),...(thread?{message_thread_id:thread}:{})},c)
+     else await send('',linked(info.text+(third?', '+muteEnd(j,tr):'')),c)
+   }else if(notify&&task.alert?.mode!=='quiet'){
+     await send('',{...linked(sanctionText({...task,reason:task.publicReason||task.reason},ctx)),...(thread?{message_thread_id:thread}:{})},c)
    }
    if(!undo&&(manual||op==='delete'||op==='mute'||channel))await remove(c,series||[id])
    await journal(ctx,c,async d=>{
@@ -286,7 +301,10 @@ export async function execute(db,j){
    })
  }
  async function review(hit){
-   const {action,reason,raid,series}=hit
+   const {action,raid,series}=hit
+   const reason=hit.section==='spam'?tr('одинаковых сообщений подряд','однакових повідомлень поспіль','identical messages in a row')+' · '+(hit.count||cfg.policy.spam[0]):
+     hit.section==='flood'?tr('слишком быстро пишет','пише занадто швидко','posting too fast'):
+     hit.section==='words'?tr('запретное слово','заборонене слово','blocked word'):hit.reason
    const channel=!!m.sender_chat,target=raid?0:uid
    if(j.batch)return moderate({c:chat,target,op:'delete',reason})
    if(!working(cfg))return
@@ -321,8 +339,12 @@ export async function execute(db,j){
    }
    if(op==='reply')return send(action.slice(6))
    const task={c:chat,id:mid,target,channel,series,reason,thread:m.message_thread_id,revision:cfg.revision||0}
+   if(hit.section==='words'&&op!=='review'){
+     const word=cfg.policy?.rules?.[Number(hit.reason.match(/\d+/)?.[0])-1]?.[1]
+     if(word){task.publicReason=reason;task.reason+=' · '+word}
+   }
    if(op!=='review'&&!raid&&!m.has_protected_content&&!m.chat.has_protected_content)
-     return moderate({...task,op,seconds:+len*60||0})
+     return moderate({...task,op,forever:len==='forever',seconds:+len*60||0})
    const lang=cfg.lang||cfg.policy?.lang||db.get('lang:'+cfg.owner,'ru')
    const local={...ctx,tr:(...args)=>choose(lang,...args)}
    task.name=m.from?.first_name||j.authorName

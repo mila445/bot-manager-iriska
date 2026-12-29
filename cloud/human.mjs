@@ -1,3 +1,4 @@
+import {muteEnd} from './journal.mjs'
 import {grace,editOptions} from './late.mjs'
 import {line} from './roleplay.mjs'
 import {icon} from './style.mjs'
@@ -168,8 +169,10 @@ export async function moderationCommand(ctx,actions){
  const task={op:cmd.cmd,c:chat,by:actor,target,name:reply?.from?.first_name,id:reply?.message_id||m.message_id,
    manual:m.message_id,thread:m.message_thread_id,reason:rest||'—'}
  if(cmd.cmd==='mute'){
-   const parsed=duration(rest||'15')
-   if(!parsed.seconds)return hint(ctx,parsed.ambiguous?tr('Час или год? Укажи 1 ч или 365 дней.','Година чи рік? Укажи 1 год або 365 днів.','Hour or year?'):
+   const permanent=rest.match(/^(?:навсегда|назавжди|forever)(?:\s+(.+))?$/iu)
+   const parsed=permanent?{reason:permanent[1]}:duration(rest||'15')
+   if(permanent)task.forever=true
+   if(!parsed.seconds&&!permanent)return hint(ctx,parsed.ambiguous?tr('Час или год? Укажи 1 ч или 365 дней.','Година чи рік? Укажи 1 год або 365 днів.','Hour or year?'):
      tr('Укажи срок, например «Мут 10 минут флуд».','Напиши термін, наприклад «Мут 10 хв флуд».','Try “Mute 10 minutes flood”.'))
    task.seconds=parsed.seconds;task.reason=parsed.reason||'—'
  }
@@ -191,11 +194,11 @@ export function sanctionText(task,{db,j,tr}){
      minutes===1?'minute':'minutes')
  const phrase=op==='mute'?say(db,j,op,tr):''
  const text={
-   mute:icon(db,'mute')+' '+(phrase.includes('{name}')?phrase.replace('{name}',()=>n):phrase+' · '+n+' · ')+time,
+   mute:task.forever?icon(db,'mute')+' '+n+' · '+muteEnd(j,tr):icon(db,'mute')+' '+(phrase.includes('{name}')?phrase.replace('{name}',()=>n):phrase+' · '+n+' · ')+time,
    unmute:tr('🔊 '+n+' снова может писать','🔊 '+n+' знову може писати','🔊 '+n+' can write again'),
    kick:icon(db,'kick')+' '+n+tr(' больше не в чате',' більше не в чаті',' removed from chat'),
    ban:op==='ban'&&icon(db,'ban')+' '+say(db,j,op,tr)+' · '+n,
    unban:tr('✅ Бан снят · '+n,'✅ Бан знято · '+n,'✅ Unbanned · '+n)
  }[op]
- return text+(reason&&reason!=='—'?' · '+escape(reason.slice(0,300)):'')
+ return text+(op==='mute'&&!task.forever?', '+muteEnd(j,tr):'')+(reason&&reason!=='—'?' · '+escape(reason.slice(0,300)):'')
 }
