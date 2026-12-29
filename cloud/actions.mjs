@@ -1,3 +1,4 @@
+import {processWave,waveButton} from './wave.mjs'
 import {purgeLate} from './late.mjs'
 import {route,deliver,current} from './danger.mjs'
 import {layout} from './layout.mjs'
@@ -119,6 +120,8 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.wave)return processWave(ctx)
+ if(m.data?.startsWith('wave:'))return waveButton(ctx)
  if(j.digest)return flushNotes(ctx)
  if(j.anonymous)return send(tr('Выключи анонимность, я не вижу, кто пишет','Вимкни анонімність, я не бачу, хто пише','Turn off anonymity so I can see who is writing'))
  if(j.late)return purgeLate(ctx)
@@ -214,7 +217,7 @@ export async function execute(db,j){
         op!=='warns'&&!present(a))return
    }
    if(op==='warns')return send(listText(db,c,target,tr))
-   if(op==='mute'&&(!Number.isInteger(seconds)||seconds<60||seconds>31536000))return
+   if(op==='mute'&&!task.forever&&(!Number.isInteger(seconds)||seconds<60||seconds>31536000))return
    if(!j.applied&&!current(db.cfg(c),task.alert))return
    if(!j.applied&&(!working(db.cfg(c))||by&&!await allowed(db,member,c,by,op,target)))return
    const undo=op.startsWith('un')||op==='resetwarns'
@@ -242,8 +245,8 @@ export async function execute(db,j){
        const allowed=op==='unmute'
        const permissions=allowed?(await call('getChat',{chat_id:c})).permissions||{can_send_messages:true}:{can_send_messages:false}
        j.until??=now()+seconds
-       if(!allowed&&j.until-now()<40&&!Object.keys(j.calls).some(k=>k.includes('restrictChatMember')))return
-       await call('restrictChatMember',{...p,permissions,until_date:allowed?0:j.until})
+       if(!allowed&&!task.forever&&j.until-now()<40&&!Object.keys(j.calls).some(k=>k.includes('restrictChatMember')))return
+       await call('restrictChatMember',{...p,permissions,until_date:allowed||task.forever?0:j.until})
      }else if(op==='ban'){
        if(channel)await call('banChatSenderChat',{chat_id:c,sender_chat_id:target})
        else{await call('banChatMember',p);rememberWriter(db,c,{id:target},true)}
@@ -256,7 +259,7 @@ export async function execute(db,j){
    if(warning)completeWarning(ctx,task)
    record(db,j,c,target,op)
    j.applied=true;db.persist(j)
-   if(j.late)return
+   if(j.late||j.wave)return
    const durationText=seconds?' · '+seconds/60+tr(' мин',' хв',' min'):''
    const info=warning&&warningText(ctx,task)
    const label=warning?info.label:tr(...actions[op])+durationText
@@ -268,7 +271,15 @@ export async function execute(db,j){
      await send('',{...linked(sanctionText(task,ctx)),...(thread?{message_thread_id:thread}:{})},c)
    }
    if(!undo&&(manual||op==='delete'||op==='mute'||channel))await remove(c,series||[id])
-   await journal(ctx,c,d=>{
+   await journal(ctx,c,async d=>{
+     if(j.seriesKey){
+       const state=db.get(j.seriesKey)
+       if(state?.id===j.id){
+         state.text=text;state.d=d
+         state.mid=(await send('',linked(text+'\n× '+state.n),d)).message_id
+         db.set(j.seriesKey,state);return
+       }
+     }
      if(!j.sanction)return send('',linked(text),d)
      const wrong=tr('ИИ ошибся','ШІ помилився','AI was wrong')
      return card(d,text,{undoFight:{c,target,until:j.until}},[[[wrong,'undo']]],seconds,linked(text))
@@ -286,6 +297,24 @@ export async function execute(db,j){
    }
    let [op,len]=action.split(' ')
    if(channel&&['warn','kick','mute'].includes(op))op='delete'
+   if(series&&op!=='review'&&!channel&&hit.count){
+     const k='series:'+chat+':'+uid+':'+hit.section,state=db.get(k)
+     if(state&&state.id!==j.id&&state.end>=now()&&state.fp===hit.fingerprint){
+       if(!j.countedSeries){
+         state.n++;state.end=now()+cfg.policy[hit.section][1]
+         db.set(k,state);j.countedSeries=true
+       }
+       if(['delete','mute'].includes(op))await remove(chat,series)
+       if(state.mid)return journal(ctx,chat,async d=>{
+         if(d===state.d)await call('editMessageText',{chat_id:d,message_id:state.mid,...linked(state.text+'\n× '+state.n)})
+       })
+       return
+     }
+     if(!j.quiet){
+       j.seriesKey=k
+       if(state?.id!==j.id)db.set(k,{id:j.id,fp:hit.fingerprint,end:now()+cfg.policy[hit.section][1],n:hit.count})
+     }
+   }
    if(j.quiet){
      if(['delete','mute'].includes(op)||channel&&op==='ban')await remove(chat,series||[mid])
      return

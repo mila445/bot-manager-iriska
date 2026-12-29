@@ -138,6 +138,7 @@ export function protection(ctx){
  const policy=spec?config(old,spec):old
  if(!policy)return
  if(spec){
+   if(old.raid&&!policy.raid)cfg.raidVersion=(cfg.raidVersion||0)+1
    for(const key of ['flood','spam','raid','words']){
      const field=key==='words'?'rules':key
      if(cfg.flags&&JSON.stringify(policy[field])!==JSON.stringify(old[field]))delete cfg.flags[key]

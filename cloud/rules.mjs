@@ -170,7 +170,7 @@ export function detect(m,cfg,window,ts){
    if(k==='raid'){
      if(v.length>=8&&new Set(same.map(x=>x.u)).size>=limit)return {section:k,raid:true,action:'review',reason:'Рейд'}
    }else if(same.length>=limit){
-     return {section:k,action:m.forward_origin||m.quote||album||m.reply_to_message?'review':action,reason:k+' · '+same.length,series:same.filter(x=>!x.deleted).map(x=>x.id)}
+     return {section:k,fingerprint:k==='spam'?fp:0,count:same.length,action:m.forward_origin||m.quote||album||m.reply_to_message?'review':action,reason:k+' · '+same.length,series:same.filter(x=>!x.deleted).map(x=>x.id)}
    }else if(k==='spam'&&shape&&recent.filter(x=>x.shape===shape).length>=limit)
      return {section:k,action:'review',reason:'Похожие сообщения'}
  }

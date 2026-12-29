@@ -153,6 +153,7 @@ export async function menu(ctx){
    if(act==='toggle'){
      const on=arg==='1'
      ;(cfg.flags??={})[key]=on
+     if(key==='raid'&&!on)cfg.raidVersion=(cfg.raidVersion||0)+1
      if(defaults[key])policy[key]=on?defaults[key]:null
      if(key==='ai'){cfg.ai=on?'review':null;if(!on)cfg.abuse=false}
      db.save(c,cfg)
