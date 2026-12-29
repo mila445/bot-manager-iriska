@@ -17,3 +17,7 @@ live('Старое «можно» перепроверяется, старый �
  assert.equal((await put(f,'o','porn'))?.type,'vision');await put(f,'z');await put(f,'h',0,{set_name:'hentai_pack_by_x'});assert.equal(f.list('deleteMessages').length,3)
  for(const s of ['pack_2018_by_bot','cats18_by_x','sextant'])assert.equal((await put(f,s,'safe',{set_name:s}))?.type,'vision',s)
 })
+live('Настройки запросов понятны Cloudflare',async()=>{
+ const {readFileSync,readdirSync}=await import('node:fs'),dir=new URL('.',import.meta.url)
+ for(const n of readdirSync(dir).filter(n=>/\.mjs$/.test(n)&&!/test/.test(n)))assert.doesNotMatch(readFileSync(new URL(n,dir),'utf8').replace(/\/\/.*$/gm,''),/redirect:\s*['"]error/,n)
+})

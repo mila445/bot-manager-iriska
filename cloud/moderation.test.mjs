@@ -37,11 +37,11 @@ live('Шутка, молчание, тайм-аут и отказ модели',
  assert.ok(f.list('sendMessage').some(x=>x.chat_id===f.chat));assert.equal(f.list('restrictChatMember').length,0)
 })
 live('Стикер проверяется один раз, решение модератора важнее',async f=>{
- f.env.AI={};f.config({flags:{stickers:true}})
+ f.env.AI={};f.config({flags:{stickers:true},timers:{notice:0}})
  const sticker={file_unique_id:'a',file_id:'file',is_animated:true,thumbnail:{file_id:'thumb'}}
  const tasks=await Promise.all([4,5].map(id=>f.send('',id,{sticker})))
  assert.equal(tasks.filter(Boolean).length,1);assert.equal(tasks.find(Boolean).data.file,'thumb')
- await f.e.run({finish:tasks.findIndex(Boolean)+1,result:'porn'});await f.tick(12)
+ await f.e.run({finish:tasks.findIndex(Boolean)+1,result:'porn'});await f.tick(26)
  assert.equal(f.list('deleteMessages').flatMap(x=>x.message_ids).length,2)
  await f.reply('Ириска разрешить',1,{reply_to_message:f.msg('',4,{sticker})})
  assert.equal(await f.send('',8,{sticker}),undefined)
