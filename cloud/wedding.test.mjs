@@ -1,4 +1,6 @@
 import {live,assert} from './live.mjs'
+import {duty,clause} from './wedding-hot.mjs'
+const hot=t=>[duty,clause].every(l=>l[0].split('|').some(x=>t.includes(x)))
 const offer=async f=>{
  f.config({flags:{pairs:true}})
  await f.reply('Брак',7,{from:{id:7,first_name:'Сова'},reply_to_message:f.msg('',9,{from:{id:9,first_name:'Лис'}})})
@@ -40,7 +42,7 @@ live('Смена 18+ скрывает взрослые условия',async f=>
  const p=f.e.get('pair:-1001:7')
  p.doc.spicy=3;f.e.set('pair:-1001:7',p)
  f.config({adult:true,flags:{rp:true,pairs:true}})
- await f.send('Certificate',7);await f.tick(3);assert.match(f.last().text,/секс/)
+ await f.send('Certificate',7);await f.tick(3);assert.ok(hot(f.last().text))
  f.config({adult:false})
- await f.send('Certificate',7);await f.tick(3);assert.doesNotMatch(f.last().text,/секс|к чёрту/)
+ await f.send('Certificate',7);await f.tick(3);assert.ok(![duty,clause].some(l=>l[0].split('|').some(x=>f.last().text.includes(x))));assert.doesNotMatch(f.last().text,/undefined|\{/)
 })

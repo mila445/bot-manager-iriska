@@ -26,7 +26,7 @@ export async function roster({db,j,chat:c,tr,send,member}){
    const cfg=db.cfg(c),rows={...cfg.ranks},owner=db.env.OWNER_ID
    if(owner&&!cfg.resigned)rows[owner]={n:6,name:cfg.creatorName}
    else delete rows[owner]
-   const titles=rankTitles(tr),pages=[]
+   const titles=rankTitles(tr),pages=[],seen=db.get('staffSeen:'+c)
    let page='🍬 <b>'+tr('Команда чата','Команда чату','Chat team')+'</b>'
    const add=s=>{
      if(page.length+s.length>4000){pages.push(page);page=''}
@@ -47,8 +47,8 @@ export async function roster({db,j,chat:c,tr,send,member}){
          }
        }
        name=name&&name!==id?name:tr('Участник','Учасник','Member')
-       const here=Date.now()-(db.online?.get(c+':'+id)||0)<900000
-       const mark=here?'online':Date.now()-db.observingSince>=900000?'silent':null
+       const here=Date.now()-Math.max(db.online?.get(c+':'+id)||0,(seen?.at[id]||0)*1000)<900000
+       const mark=here?'online':seen&&Date.now()-seen.start*1000>=900000?'silent':null
        members.push((mark?icon(db,mark)+' ':'')+person(id,name))
      }
      if(!members.length)continue

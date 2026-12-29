@@ -8,7 +8,10 @@ export const addressed=t=>name.test(t)
 const now=()=>Math.floor(Date.now()/1000)
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const random=()=>Math.floor(Math.random()*101)+'%'
-const forbidden=/болен|больн|болеет|хвор|болез|диагноз|діагноз|рак(?:ом)?\s*$|вич|віл|умр|помр|смерт|сдох|умер|помер|национа|націона|рас[аы]|этнос|русск|укра[иї]н|евре|євре|немец|мусульм|христиан|християн|иуде|вероиспов|верит в|віри|вера|религ|реліг|атеи|ориентац|орієнтац|гей|лесби|лесбі|гомосек|убий|убив|убил|вбив|преступ|злочин|наркот|дете|дети|дит|діт|реб[её]н|малолет|малоліт|несоверш|школьни|школяр|child|kids?|minor|sick|illness|cancer|death|die\b|dead|race\b|nationality|religion|muslim|christian|gay|lesbian|orientation|murder|crime|criminal|thief|stole/iu
+const word=s=>new RegExp('(?<!\\p{L})(?:'+s+')','iu')
+// Начало слова обязательно: «видит», «страх», «красавчик», «требует» и «геймер» – обычные вопросы.
+const forbidden=word('болен|больна|больной|болеет|болезн|хвор|диагноз|діагноз|рак(?:ом)?(?!\\p{L})|вич(?!\\p{L})|віл(?!\\p{L})|спид(?!\\p{L})|снід(?!\\p{L})|умр|умер|умир|помр|помер|помир|смерт|сдох|здох|национал|націонал|нация|нація|раса(?!\\p{L})|расист|этнос|русск|росі[яй]|укра[иї]н|евре|євре|немец|німец|мусульм|христиан|християн|иуде|іуде|ислам|іслам|верующ|віруюч|вероиспов|верит в|вірить у|религ|реліг|атеи|атеї|ориентац|орієнтац|гей(?!\\p{L})|геи(?!\\p{L})|гея(?!\\p{L})|лесби|лесбі|гомосек|убийц|вбивц|убил|убив(?:ает)?(?!\\p{L})|вбив|преступ|злочин|наркот|наркоман|дет(?:и|ей|ям|ьми|ск)|діт(?:и|ей|ям|ьми)|дитин|дитяч|реб[её]н|малолет|малоліт|несоверш|неповноліт|школьни|школяр|child|kids?(?!\\p{L})|minor|sick|illness|cancer|death|die(?!\\p{L})|dead|race(?!\\p{L})|nationality|religion|muslim|christian|jewish|russian|ukrainian|gay|lesbian|orientation|murder|crime|criminal')
+const rude=word('секс|порн|трах(?:а|н)|интим|інтим|нюдс|[ву]?ы?[её]б(?:а|у|ё|л|н|е|ы)|їб|эрот|ерот|минет|мінет|хуй|хуя|хуё|хуе|пизд|бля(?:д|т|ть)?(?!\\p{L})|sex|porn|fuck|nude|blowjob|shit')
 const adult=Object.entries(rp).filter(([,v])=>v[0]).map(([k])=>k)
 const pronouns={я:'ты',меня:'тебя',мне:'тебе',мной:'тобой',мною:'тобою',мой:'твой',моя:'твоя',мое:'твоё',моё:'твоё',мои:'твои',
  мою:'твою',моего:'твоего',моей:'твоей',моих:'твоих',моим:'твоим',мене:'тебе',мені:'тобі',мій:'твій',мої:'твої',
@@ -21,10 +24,11 @@ function clean(t,uk){
 function forbiddenQuestion(q,cfg){
  const t=q.normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu,'')
  const compact=t.replace(/[^\p{L}\d]/gu,'')
- if(/педоф|педаф|педофіл|насильник|ґвалт|гвалт|изнасил|домогат|растлил|pedoph|paedoph|rapist|rape[ds]?|molest|убейсебя|убийсебя|вбийсебе|суицид|суїцид|повесься|повісься|вскройвены|покончи.*собой|kill(?:your|him|her)self|suicide|kys/.test(compact))return true
- const sexual=/секс|порно|трах|интим|інтим|нюдс|еб[аёу]|эрот|ерот|минет|мінет|sex|porn|fuck|nudes|blowjob/.test(compact)||adult.some(x=>t.includes(x))
- if(sexual&&/реб[её]н|дет[иея]|дит|діт|малолет|малоліт|несоверш|неповноліт|школ|дівчинк|девочк|мальчик|хлопчик|child|kid|minor|underage|teen|(?:1[0-7]|[1-9])(?:лет|рок|year|yo)/.test(compact))return true
- return !enabled(cfg,'adult')&&(forbidden.test(t)||sexual||/бля|хуй|хуя|пизд|їба|shit|спид|снід|віруюч|верующ|мусуль|іслам|ислам|нация|нація|jewish|russian|ukrainian/.test(t))
+ if(/педоф|педаф|педофіл|насильник|ґвалт|гвалт|изнасил|домогат|растлил|pedoph|paedoph|rapist|molest|убейсебя|убийсебя|вбийсебе|суицид|суїцид|повесься|повісься|вскройвены|покончи.*собой|kill(?:your|him|her)self|suicide/.test(compact)||/\b(?:rape[ds]?|kys)\b/.test(t))return true
+ const sexual=rude.test(t)||adult.some(x=>t.includes(x))||/секс|порно|минет|мінет|sex|porn/.test(compact)
+ if(sexual&&(word('реб[её]н|дет(?:и|ей|ям|ьми|ск)|діт(?:и|ей|ям|ьми)|дитин|дитяч|малолет|малоліт|несоверш|неповноліт|школ|дівчинк|девочк|мальчик|хлопчик|child|kid|minor|underage|teen').test(t)||
+   /(?<!\d)(?:1[0-7]|[1-9])\s*-?\s*(?:лет|год|рок|рік|річ|year|yo)/.test(t)))return true
+ return !enabled(cfg,'adult')&&(forbidden.test(t)||sexual)
 }
 export function question(t,cfg,m,db){
  if(!addressed(t))return
@@ -66,7 +70,7 @@ export function flushWriters(db){
  }
 }
 function guess(db,c,q,tr){
- if(q.kind==='refuse')return tr('Такое не гадаю.','Таке не вгадую.','I won’t guess about that.')
+ if(q.kind==='refuse')return tr('Такое не гадаю. Спроси что-нибудь повеселее.','Таке не вгадую. Спитай щось веселіше.','I won’t guess about that.')
  const p=random()
  if(q.kind==='probability')return tr('Вероятность '+p+'. Не спорь, я считала!','Імовірність '+p+'. Я рахувала!','Odds are '+p+'. I did the math!')
  db.writers??=db.get('writers',{rooms:{},stamp:0})

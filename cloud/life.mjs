@@ -219,7 +219,7 @@ export async function life(ctx,item,op,k){
  j.ttl='keep'
  const offer={life:feature,a:actor,an:m.from.first_name,b:u.id,bn:u.first_name,actor:u.id}
  await card(c,j.offer??=scene(tr,offer,'offer'),offer,
-   [[[tr('💍 Да! Согласие','💍 Так!','💍 Yes!'),'accept'],[tr('🙈 Нет','🙈 Ні','🙈 No'),'skip']]],600,{parse_mode:'HTML'})
+   [[[tr('💍 Да!','💍 Так!','💍 Yes!'),'accept'],[tr('🙈 Нет','🙈 Ні','🙈 No'),'skip']]],600,{parse_mode:'HTML'})
  const offerKey='card:'+j.token,proposal=db.get(offerKey)
  db.persist({id:-7100000000000-j.id,m:{chat:m.chat,from:m.from,date:m.date},started:true,wedding:offerKey},proposal.expires-now())
  await db.schedule(proposal.expires)

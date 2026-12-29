@@ -57,3 +57,8 @@ live('Защита в группе ведёт к тем же четырём ва
  await f.tick(3);await f.press(/15 минут/)
  assert.equal(f.e.cfg(-1001).editSeconds,900)
 })
+live('Поздняя правка от имени канала проверяется как обычно',async f=>{
+ const {spared}=await import('./late.mjs')
+ const m={chat:{id:-1001},from:{id:55},message_id:5,edited:true}
+ assert.ok(!spared(f.e,m,f.e.cfg(-1001)));assert.ok(spared(f.e,{...m,sender_chat:{id:-5}},f.e.cfg(-1001)))
+})

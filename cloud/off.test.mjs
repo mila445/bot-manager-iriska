@@ -17,6 +17,6 @@ live('всё выключено: ни ответа, ни действия, ни 
 live('карточка из включённого раздела не срабатывает после выключения',async f=>{
  f.config({title:'Ч',migrated:true,flags:{pairs:true}})
  await f.send('Брак',7,{from:{id:7,is_bot:false,first_name:'П'},reply_to_message:f.msg('x',9,{from:{id:9,is_bot:false,first_name:'Л'}})});await settle(f)
- f.config({flags:{pairs:false}});f.reset();await f.press(/Соглас/,9);await settle(f)
+ f.config({flags:{pairs:false}});f.reset();await f.press(/Да!/,9);await settle(f)
  assert.equal(f.e.get('pair:-1001:7'),null)
 })

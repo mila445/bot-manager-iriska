@@ -46,3 +46,16 @@ live('Процент и подсказки модели, длинный вопр
  await f.send('Ириска он ест сыр',7,reply(f));await f.tick(4)
  assert.equal(f.list('sendMessage').length,1)
 })
+live('Ответ модели в виде choices, обычные слова не запретны',async f=>{
+ f.config({ai:'review',adult:false,flags:{rp:true}})
+ f.env.AI={run:async()=>({choices:[{message:{content:'«Кот прячет улики.»'}}]})}
+ await f.send('Ириска, он ест сыр?',7,reply(f));await f.tick(3)
+ assert.match(f.last().text,/%\nКот прячет улики\.$/)
+ const {question}=await import('./ask.mjs')
+ const ask=(t,cfg={flags:{}})=>question('Ириска, '+t,cfg,{chat:{id:-1001},from:{id:7},...reply(f)},f.e).kind
+ for(const t of ['он видит сны','он боится страховок','он красавчик','он требует денег','он геймер','он новичок','он оскорбляет кота','он больно умный','он сидит дома','он ест хлеба много','он чинит спидометр','он употребляет чай','він ходить пішки'])assert.equal(ask(t),'about',t)
+ for(const t of ['он гей','он болен раком','он трахает кота','он умрёт','он верующий','он еблан','він хворіє'])assert.equal(ask(t),'refuse',t)
+ const adult={adult:true,flags:{rp:true,adult:true}}
+ for(const t of ['он педофил','он хочет секса с детьми','он трахает 15 летнюю','он насильник'])assert.equal(ask(t,adult),'refuse',t)
+ for(const t of ['он гей','он еблан','он трахается уже 25 лет','он болен'])assert.equal(ask(t,adult),'about',t)
+})

@@ -9,10 +9,10 @@ const exempt=(db,c,u,cfg)=>!u||cfg.owner===u||rank(db,c,u,cfg)>0
 export function overdue(m,cfg){
  return m.edited&&m.chat.id<0&&working(cfg)&&grace(cfg)&&m.edit_date-m.sent>grace(cfg)
 }
+export const spared=(db,m,cfg)=>exempt(db,m.chat.id,m.from?.id,cfg)||m.sender_chat||m.via_bot||m.from.is_bot||m.location?.live_period||
+    m.is_pinned||m.pinned_message||m.chat.pinned_message?.message_id===m.message_id
 export async function queueLate(db,id,m,cfg){
  const c=m.chat.id,u=m.from?.id,mid=m.message_id
- if(exempt(db,c,u,cfg)||m.sender_chat||m.via_bot||m.from.is_bot||m.location?.live_period||
-    m.is_pinned||m.pinned_message||m.chat.pinned_message?.message_id===mid)return
  const key='late:'+c,seen=db.get(key,[])
  if(seen.includes(mid))return
  db.set(key,[...seen.slice(-511),mid])

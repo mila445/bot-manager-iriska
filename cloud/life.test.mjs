@@ -24,8 +24,8 @@ live('Награды · право, повтор и перезапуск',async 
 })
 live('Брак, повтор, чужие кнопки, развод',async f=>{
  on(f,'pairs');await reply(f,'Брак');await settle(f);f.reset()
- await f.press(/Соглас/,8);assert.equal(f.e.get('pair:-1001:7'),null)
- await f.press(/Соглас/,9);await settle(f);await f.card('accept',9)
+ await f.press(/Да!/,8);assert.equal(f.e.get('pair:-1001:7'),null)
+ await f.press(/Да!/,9);await settle(f);await f.card('accept',9)
  assert.equal(f.e.get('pair:-1001:7').id,9)
  await f.send('Развод',7);await settle(f);await f.press(/Подтвердить/,7)
  assert.equal(f.e.get('pair:-1001:9'),null)

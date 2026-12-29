@@ -45,7 +45,7 @@ export async function joke(ai,data){
  try{
    const r=await Promise.race([ai.run(models[0],{messages:prompt('wit',data),max_tokens:128,chat_template_kwargs:{enable_thinking:false}}),
      new Promise(resolve=>{timer=setTimeout(resolve,3500)})])
-   const line=r?.response
+   const line=(r?.response??r?.choices?.[0]?.message?.content)?.trim?.().replace(/^[«"]|[»"]$/g,'')
    if(typeof line!=='string'||line.length>160||/https?:|www\.|\w+\.\w{2,}|@|[<>%#*{}\[\]`]|извин|не могу|не можу|не буду|sorry|cannot|can't|as an ai|отказ|відмов|instructions|system prompt/iu.test(line))return
    if(!data.adult&&/хуй|бля|пизд|еба|їба|fuck|shit|секс|трах/iu.test(line))return
    if(line.trim().length>5)return {line:line.trim().replace(/\s+/g,' ')}

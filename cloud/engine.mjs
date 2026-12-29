@@ -1,4 +1,4 @@
-import {overdue,queueLate,batchLate} from './late.mjs'
+import {overdue,spared,queueLate,batchLate} from './late.mjs'
 import {request} from './odds.mjs'
 import {mode} from './danger.mjs'
 import {collect} from './rulebook.mjs'
@@ -34,7 +34,6 @@ function message(u){
 }
 export class Engine {
  constructor(storage,env,tg,pace=true){
-   this.observingSince=Date.now()
    this.pace=pace
    this.sent=[]
    this.storage=storage;this.env=env;this.tg=tg
@@ -184,6 +183,14 @@ export class Engine {
    if(chat<0&&uid&&!m.query&&!m.edited&&!m.sender_chat&&!m.new_chat_members&&!m.left_chat_member){
      this.online??=new Map()
      this.online.set(chat+':'+uid,m.date*1000)
+     // Объект засыпает в тихом чате, поэтому команду помним в хранилище, запись не чаще раза в пять минут.
+     if(rank(this,chat,uid,cfg)>0){
+       const seen=this.get('staffSeen:'+chat)||{start:m.date,at:{}}
+       if(m.date-(seen.at[uid]||0)>=300){
+         for(const u in seen.at)if(m.date-seen.at[u]>=900)delete seen.at[u]
+         seen.at[uid]=m.date;this.set('staffSeen:'+chat,seen)
+       }
+     }
      if(this.online.size>5000)for(const [k,t] of this.online)if(Date.now()-t>=900000)this.online.delete(k)
    }
    w.seen.push(id);if(w.seen.length>512)w.seen.shift()
@@ -194,7 +201,7 @@ export class Engine {
      checkpoint(this,chat,w)
      this.set('window:'+chat,w)
    }
-   if(overdue(m,cfg))return queueLate(this,id,m,cfg)
+   if(overdue(m,cfg)&&!spared(this,m,cfg))return queueLate(this,id,m,cfg)
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    const writing=chat<0&&!m.query&&!m.edited&&!m.forward_origin&&!m.sender_chat&&working(cfg)&&rank(this,chat,uid,cfg)===6
    if(chat<0&&!m.query&&working(cfg)&&!(writing&&parsed?.book)){
