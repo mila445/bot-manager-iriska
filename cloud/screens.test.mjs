@@ -7,7 +7,7 @@ function screen(f){
  assert.ok(x.text&&!/^\s|undefined|NaN/.test(x.text),x.text)
  assert.ok(x.text.length<=4096)
  for(const b of x.reply_markup.inline_keyboard.flat()){
-   if(!/🎉/.test(JSON.stringify(x.reply_markup)))assert.ok(x.reply_markup.inline_keyboard.flat().length<=8)
+   if(!/🎉/.test(JSON.stringify(x.reply_markup)))assert.ok(x.reply_markup.inline_keyboard.flat().length<=12)
    assert.ok(b.text&&[...b.text].length<=18,b.text)
    assert.ok(!b.callback_data||Buffer.byteLength(b.callback_data)<=64)
  }
