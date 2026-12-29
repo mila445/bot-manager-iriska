@@ -15,9 +15,9 @@ live('Владелец снимает любого: ответом, номеро
  assert.equal(parse('Снять мут').cmd,'unmute');assert.ok(!parse('забрать'));assert.equal(parse('Повысить @lisok 3').n,3)
 })
 live('Снять можно и вышедшего, повысить вышедшего нельзя',async f=>{
- set(f,{60:4});const old=f.e.api??f.e.call
- f.member?.(60,'left')
- await say(f,'Снять',1,rep(60));assert.equal(n(f,60),0);void old
+ set(f,{60:4});f.status.set(60,{status:'left',user:{id:60}})
+ await say(f,'Повысить 5',1,rep(60));assert.equal(n(f,60),4)
+ await say(f,'Снять',1,rep(60));assert.equal(n(f,60),0)
 })
 live('Иерархия: ранги раздают только 5 и 6, равных и старших не трогают',async f=>{
  set(f,{40:4,50:5,51:5,60:3,61:6,62:6});f.config({access:{assign:4,demote:4}})
