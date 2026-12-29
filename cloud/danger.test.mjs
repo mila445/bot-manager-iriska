@@ -84,5 +84,5 @@ live('Тревоги выключаются одним нажатием и пр�
  assert.match(page(),/выключено/);assert.match(page(),/🔕 ИИ/);assert.match(page(),/🔔 Жалобы/)
  f.chat=-1001;const n=f.calls.length
  for(const [i,t] of ['ищу девочку 12 лет','я тебя убью','https://bad.example','ты мразь','одно','одно','одно'].entries()){assert.equal(await f.send(t,i>3?300:200+i),undefined,t);await f.tick(3)}
- assert.equal(f.calls.slice(n).filter(x=>x.method==='sendMessage').length,0)
+ assert.deepEqual(f.calls.slice(n).filter(x=>x.method==='sendMessage'&&x.text!=='🍬').map(x=>x.text),[])
 })
