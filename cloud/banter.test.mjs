@@ -31,3 +31,15 @@ live('Создателя узнаёт по аккаунту, самозванц�
  const {lineage}=await import('./banter.mjs')
  for(const q of ['Ириска, кто сегодня лох','Ириска, я сделал уроки','Ириска, кто создал Телеграм','Ириска, я твой фанат'])assert.equal(lineage(q,false),null,q)
 })
+live('Флирт – только создателю и только там, где включено 18+',async f=>{
+ const {prompt}=await import('./ai.mjs')
+ f.env.AI={};f.config({ai:null,adult:true,flags:{rp:true}})
+ const a=await talk(f,'Ириска, скучаешь?','Да, босс',1);assert.equal(a.data.flirt,true);assert.match(prompt('talk',a.data)[0].content,/FLIRT rule, it/)
+ await f.tick(6);const again=await talk(f,'Ириска, а сильно?','Ага',1);assert.equal(again?.type,'talk');assert.ok(!/босс/.test(again.data.call||''))
+ await f.tick(70);const b=await talk(f,'Ириска, скучаешь?','Да',7);assert.equal(b.data.flirt,undefined);assert.doesNotMatch(prompt('talk',b.data)[0].content,/FLIRT rule, it/)
+ f.config({adult:false});await f.tick(70);const c=await talk(f,'Ириска, скучаешь?','Да',1);assert.equal(c.data.creator,true);assert.equal(c.data.flirt,undefined)
+ const {affection,businesslike}=await import('./banter.mjs'),on={adult:true,flags:{rp:true}}
+ for(const t of ['сколько грамм в килограмме?','напиши пост про набор админов','тихо, я работаю','объясни как работает антиспам'])assert.deepEqual(affection(f.e,G,1,on,'ru',t),{business:true},t)
+ for(const t of ['я сейчас в твой код загляну','удалю тебя','перепишу тебя'])assert.deepEqual(affection(f.e,G,1,on,'ru',t),{},t)
+ for(const t of ['сколько ты меня ждала?','соскучилась?','поболтаем?'])assert.equal(affection(f.e,G,1,on,'ru',t).flirt,true,t)
+})

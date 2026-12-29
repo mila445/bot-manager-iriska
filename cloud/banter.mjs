@@ -12,6 +12,20 @@ export function tone(db,c,cfg){
  for(let i=best.length;i>4;i--)best.splice(Math.floor(Math.random()*i),1)
  return {adult:enabled(cfg,'adult'),liked:best.map(({q,a})=>({q,a})),avoid:(s.avoid||[]).slice(-4)}
 }
+// Как звать создателя: слово выбирает код, иначе модель повторяет одно и то же. Иногда без обращения.
+const pets={ru:['папочка','мой создатель','босс','красавчик','шеф','любимый','мой хороший','начальник','сладкий','мой гений'],
+ uk:['татку','мій творцю','босе','красунчику','шефе','коханий','мій хороший','солоденький','мій генію'],en:['daddy','boss','handsome','my maker','darling','genius']}
+// Дела отличает код: модель даже на «сколько грамм в килограмме» отвечала с заигрыванием.
+const work=/(?<!\p{L})(?:сколько|скільки|объясни|поясни|напиши|придумай|сделай|зроби|помоги|допоможи|проверь|перевір|найди|знайди|посчитай|порахуй|расскажи про|как работает|як працює|как включить|как настроить|переведи|переклади|список|итог|підсумуй|работаю|працюю|по делу|серь[её]зно|серйозно|how much|how many|explain|write|check|translate|summari[sz]e)(?!\p{L})/iu
+const near=/(?<!\p{L})(?:ты|тебя|тебе|тобой|меня|мной|ти|мене|мною|you|me|скуча\p{L}*|люб\p{L}*|жда\p{L}*)(?!\p{L})/iu
+const threat=/(?<!\p{L})(?:код\p{L}{0,2}|code|удал\p{L}+|видал\p{L}+|перепи[шс]\p{L}+|отключ\p{L}+|выключ\p{L}+|вимкн\p{L}+|снес\p{L}+|почин\p{L}+|перепрограмм\p{L}+|delete|rewrite)(?!\p{L})/iu
+export const businesslike=t=>work.test(t)&&(!near.test(t)||/работаю|працюю|по делу|серь[её]зно/iu.test(t))
+export function affection(db,c,u,cfg,lang='ru',text=''){
+ if(businesslike(text))return {business:true}
+ if(!enabled(cfg,'adult')||threat.test(text))return {}
+ const before=dialog(db,c,u).map(x=>x.you.toLowerCase()).join(' '),list=(pets[lang]||pets.ru).filter(x=>!before.includes(x.slice(0,5)))
+ return {flirt:true,call:Math.random()<.75&&list.length?list[Math.floor(Math.random()*list.length)]:null}
+}
 // Первое слово предложения – не имя: свои шутки не портим.
 const own=a=>redact(a.replace(/(^|[.!?…]\s+)(\p{Lu})/gu,(_,x,l)=>x+l.toLowerCase())).slice(0,200)
 // Разговор с этим же человеком за последние полчаса: без него она отвечала как впервые.

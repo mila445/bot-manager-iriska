@@ -1,6 +1,6 @@
 import {order} from './orders.mjs'
 import {groups} from './menu.mjs'
-import {tone,reacted,lineage,dialog} from './banter.mjs'
+import {affection,tone,reacted,lineage,dialog} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
@@ -397,13 +397,14 @@ export class Engine {
    const type=action.pair?'fight':named&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg,type==='talk')
-   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)});action.asked=data.current.text.slice(0,200)}
+   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
    if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID))reacted(this,chat,linked.message_id,t)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
    for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)
    if(!type)return
    if(type==='mod'&&m.reply_to_message&&m.reply_to_message.from?.is_bot&&hidden)return
-   if(type==='talk'&&(!this.limit(w,'talk:'+uid,30)||!this.limit(w,'talk',60,5)))return
+   // С создателем болтает почти без пауз: молчание в ответ выглядело как холодность.
+   if(type==='talk'&&(!this.limit(w,'talk:'+uid,creator(this,uid)?5:30)||!this.limit(w,'talk',60,5)))return
    if(type==='mod'&&!hit){
      if(ts-(w.quiet[actor]||0)<30)return
      w.quiet[actor]=ts
