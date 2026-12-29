@@ -1,4 +1,4 @@
-import {tone,reacted} from './banter.mjs'
+import {tone,reacted,lineage} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
@@ -6,7 +6,7 @@ import {request} from './odds.mjs'
 import {mode} from './danger.mjs'
 import {collect} from './rulebook.mjs'
 import {permitted} from './features.mjs'
-import {rank} from './ranks.mjs'
+import {creator,rank} from './ranks.mjs'
 import {initPeople,joined} from './activity.mjs'
 import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
 import {working,sources,bind} from './journal.mjs'
@@ -366,6 +366,11 @@ export class Engine {
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
    // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
    if(named&&!permitted(this,chat,uid,{cmd:'ask'},cfg))return
+   action.lineage=named&&!hit&&lineage(t,creator(this,uid))||undefined
+   if(action.lineage){
+     if(!this.limit(w,'talk:'+uid,5))return
+     action.ttl='talk';save();return this.start(action)
+   }
    const ask=named&&!hit&&question(t,cfg,m,this)
    if(ask){
      if(!ask.personal&&!['about','hint'].includes(ask.kind)&&(!this.limit(w,'ask:'+uid,5)||!this.limit(w,'ask',60,20)))return
@@ -381,7 +386,7 @@ export class Engine {
    const type=action.pair?'fight':named&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg)
-   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg))}
+   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid)})}
    if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID))reacted(this,chat,linked.message_id,t)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
    for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)
