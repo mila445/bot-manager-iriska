@@ -223,7 +223,7 @@ export async function menu(ctx){
  if(path!=='main'&&(lang||path!=='locale')){
    const buttons=rows.flat()
    // Готовые ряды («Мут, Кик, Бан» и сроки под ними) не перемешиваем, листаем только длинные списки.
-   if(buttons.length>12||rows.length>7||buttons.length>6&&rows.every(r=>r.length===1)){
+   if(buttons.length>10||rows.length>7||buttons.length>6&&rows.every(r=>r.length===1)){
      const start=sheet*5
      rows=grid(buttons.slice(start,start+5))
      const nav=[]
