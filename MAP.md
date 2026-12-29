@@ -99,3 +99,4 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `danger.mjs`, `danger.test.mjs` — flags.danger задаёт режим срочных сигналов. dangerVersion отзывает карточки и сводки. quiet:чат хранит очередь, called:чат защищает от повторов.
 - `wedding.mjs`, wedding.test.mjs — Мой брак, Свидетельство, сцены и срок предложения в jobs. weddings:чат — номер, pair.doc — дата и варианты условий.
 - `odds.mjs`, odds.test.mjs — вопросы «Ириска, он …», процент, запасные фразы, запрос wit через Worker в общем бюджете разговоров.
+- `late.mjs`, late.test.mjs — Поздняя правка. chat.editSeconds задаёт срок, flags.late отключает удаление, late:чат хранит последние 512 номеров поздних правок. Очередь jobs объединяет удаления.

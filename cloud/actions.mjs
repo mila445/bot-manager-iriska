@@ -1,3 +1,4 @@
+import {purgeLate} from './late.mjs'
 import {route,deliver,current} from './danger.mjs'
 import {layout} from './layout.mjs'
 import {parts,show,updateBook} from './rulebook.mjs'
@@ -114,6 +115,7 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.late)return purgeLate(ctx)
  if(j.summary)return deliver(ctx)
  if(chat<0&&!j.applied&&(!permitted(db,chat,actor,cmd,cfg)||!enabled(cfg,source(j))))return
  if(chat<0&&(cmd.book||j.album))return updateBook(ctx)
@@ -248,6 +250,7 @@ export async function execute(db,j){
    if(warning)completeWarning(ctx,task)
    record(db,j,c,target,op)
    j.applied=true;db.persist(j)
+   if(j.late)return
    const durationText=seconds?' · '+seconds/60+tr(' мин',' хв',' min'):''
    const info=warning&&warningText(ctx,task)
    const label=warning?info.label:tr(...actions[op])+durationText

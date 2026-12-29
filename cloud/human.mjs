@@ -1,3 +1,4 @@
+import {grace,editOptions} from './late.mjs'
 import {line} from './roleplay.mjs'
 import {icon} from './style.mjs'
 import {person,linked,escape} from './person.mjs'
@@ -113,6 +114,17 @@ export function protection(ctx){
  let spec=cmd.arg||''
  if(m.query){
    const [,kind,choice]=m.data.split(':')
+   if(kind==='late'){
+     const options=editOptions(tr),f=features.find(x=>x.key==='late')
+     if(choice!=='show'){
+       if(!options.some(([seconds])=>String(seconds)===choice))return ack('⏳')
+       cfg.editSeconds=+choice
+       ;(cfg.flags??={}).late=!!cfg.editSeconds
+       db.save(chat,cfg)
+     }
+     const buttons=options.map(([seconds,label])=>[{text:(grace(cfg)===seconds?'✓ ':'')+label,callback_data:'policy:late:'+seconds}])
+     return ack('✓').then(()=>send(tr(...f.name)+'\n'+tr(...f.info),markup(buttons)))
+   }
    if(!['flood','spam','raid'].includes(kind))return
    spec=kind+' '+(choice==='off'?'off':{flood:'4 1',spam:'3 15',raid:'8 20'}[kind])
  }
@@ -137,9 +149,9 @@ export function protection(ctx){
  const options=['flood','spam','raid']
  const rows=options.map(k=>({text:(policy[k]?'✓ ':'○ ')+tr(...features.find(f=>f.key===k).name),callback_data:'policy:'+k+':'+(policy[k]?'off':'on')}))
  const on=features.filter(f=>options.includes(f.key)?policy[f.key]:f.key==='words'?policy.rules?.length:f.key==='ai'?cfg.ai:
-   ['links','forwards','fights','stickers'].includes(f.key)&&enabled(cfg,f.key))
+   ['links','forwards','fights','stickers','late'].includes(f.key)&&enabled(cfg,f.key))
  const summary=on.length?on.map(f=>tr(...f.name)).join('\n'):tr('Фильтры выключены.','Фільтри вимкнено.','Filters are off.')
- return Promise.resolve(m.query&&ack('✓')).then(()=>send(tr('🛡 Защита','🛡 Захист','🛡 Protection')+'\n'+summary,markup([rows])))
+ return Promise.resolve(m.query&&ack('✓')).then(()=>send(tr('🛡 Защита','🛡 Захист','🛡 Protection')+'\n'+summary,markup([rows,[{text:tr(...features.find(f=>f.key==='late').name),callback_data:'policy:late:show'}]])))
 }
 export async function moderationCommand(ctx,actions){
  const {db,m,cmd,chat,actor,tr,member,card,moderate}=ctx

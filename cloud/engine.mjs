@@ -1,3 +1,4 @@
+import {overdue,queueLate,batchLate} from './late.mjs'
 import {request} from './odds.mjs'
 import {mode} from './danger.mjs'
 import {collect} from './rulebook.mjs'
@@ -29,7 +30,7 @@ function message(u){
    if(present(c.old_chat_member)||!present(c.new_chat_member)||c.new_chat_member.user.is_bot)return
    return {chat:c.chat,from:c.from,new_chat_members:[c.new_chat_member.user],date:c.date,message_id:-u.update_id}
  }
- return u.edited_message?{...u.edited_message,edited:true,date:u.edited_message.edit_date||u.edited_message.date}:u.message
+ return u.edited_message?{...u.edited_message,edited:true,sent:u.edited_message.date,date:u.edited_message.edit_date||u.edited_message.date}:u.message
 }
 export class Engine {
  constructor(storage,env,tg,pace=true){
@@ -193,6 +194,7 @@ export class Engine {
      checkpoint(this,chat,w)
      this.set('window:'+chat,w)
    }
+   if(overdue(m,cfg))return queueLate(this,id,m,cfg)
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
    const writing=chat<0&&!m.query&&!m.edited&&!m.forward_origin&&!m.sender_chat&&working(cfg)&&rank(this,chat,uid,cfg)===6
    if(chat<0&&!m.query&&working(cfg)&&!(writing&&parsed?.book)){
@@ -463,6 +465,7 @@ export class Engine {
    }
    flushWriters(this)
    await this.cleanup()
+   batchLate(this)
    // Merge queued deletes synchronously before any Telegram call. The parent
    // owns all IDs across retries, including after eviction.
    const pending=this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.batchable')=1 ORDER BY due,id LIMIT 18",now()).map(r=>JSON.parse(r.body))
@@ -473,7 +476,7 @@ export class Engine {
      this.persist(first,0)
      for(const child of group.slice(1))this.complete(child)
    }
-   for(const row of this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.batchable') IS NULL ORDER BY coalesce(json_extract(body,'$.cmd.cmd')='play',0),due LIMIT 2",now()))await this.work(JSON.parse(row.body))
+   for(const row of this.exec("SELECT body FROM jobs WHERE due<=? AND json_extract(body,'$.collectLate') IS NULL AND json_extract(body,'$.batchable') IS NULL ORDER BY coalesce(json_extract(body,'$.cmd.cmd')='play',0),due LIMIT 2",now()))await this.work(JSON.parse(row.body))
    const next=this.exec('SELECT min(due) AS t FROM jobs')[0]?.t
    if(next)await this.schedule(Math.max(now()+1,next))
  }

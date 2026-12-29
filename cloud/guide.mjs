@@ -21,6 +21,7 @@ export const features=[
  ['timers','⏳ Автоудаление|⏳ Автовидалення|⏳ Auto-delete','Убираю свои ответы по таймеру|Прибираю відповіді за таймером|Expire my replies',true],
  ['clean','🧹 Очистка|🧹 Очищення|🧹 Clean up','Удаляю медиа за 48 часов|Видаляю медіа за 48 годин|Clear media from the last 48 hours',true,5],
  ['log','📒 Журнал|📒 Журнал|📒 Log','Храню доказательства в закрытой группе|Зберігаю докази в закритій групі|Keep evidence in a private group',false,7],
+ ['late','✏ Поздняя правка|✏ Пізня правка|✏ Late edits','Молча удаляю сообщения, изменённые после срока|Тихо видаляю повідомлення, змінені після строку|Silently delete messages edited after the deadline',true],
  ['language','🌐 Язык|🌐 Мова|🌐 Language','Язык ответов в группе|Мова відповідей у групі|Group response language',true]
 ].map(([key,name,info,on=false,rank=6])=>({key,name:name.split('|'),info:info.split('|'),on,rank}))
 const scenarios=[
@@ -53,6 +54,7 @@ const scenarios=[
  ('При бане сохраню сообщение и причину. Выбирай закрытую группу.|'+
    'При бані збережу повідомлення і причину. Обери закриту групу.|'+
    'Bans log the message and reason. Choose a private group.'),
+ 'По умолчанию на исправление есть 5 минут.|Типово на виправлення є 5 хвилин.|By default members can edit for five minutes.',
  ('Приветствия будут на языке чата. Личное меню не изменится.|'+
    'Вітання будуть мовою чату. Особисте меню не зміниться.|'+
    'Greetings use the group language. Private menus stay unchanged.')
@@ -60,6 +62,7 @@ const scenarios=[
 features.forEach((f,i)=>{f.example=scenarios[i].split('|')})
 
 const tips={
+ late:'На команду чата это не действует.|Команди чату це не стосується.|Chat staff are exempt.',
  rules:('Начни с трёх коротких правил и укажи, кому писать при споре.|'+
    'Почни з трьох коротких правил і вкажи, кому писати в разі суперечки.|'+
    'Start with three short rules and say who handles disputes.'),
@@ -165,7 +168,7 @@ export function details(f,tr){
  return [tr(...f.info)+'.',scope,tr(...f.example),tr(...tips[f.key].split('|'))].join('\n')
 }
 export const groupsGuide=[
- ['🛡 Порядок|🛡 Порядок|🛡 Moderation','penalties warns reports danger spam flood raid links forwards words stickers fights ai',
+ ['🛡 Порядок|🛡 Порядок|🛡 Moderation','penalties warns reports danger spam flood raid late links forwards words stickers fights ai',
  'Здесь выбирают, что проверять и когда звать команду.|Тут обирають, що перевіряти й коли кликати команду.|Choose filters and when to alert staff.'],
  ['👥 Люди|👥 Люди|👥 People','ranks staff profile bio awards rep pairs top',
  'Права помощников, профили и достижения участников.|Права помічників, профілі й досягнення учасників.|Staff roles, member profiles and achievements.'],

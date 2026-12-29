@@ -1,3 +1,4 @@
+import {grace,editOptions} from './late.mjs'
 import {config} from './rules.mjs'
 import {greeting} from './welcome.mjs'
 import {dangerPanel,mode} from './danger.mjs'
@@ -158,7 +159,16 @@ export async function menu(ctx){
    }
    const panel=key==='danger'&&write?dangerPanel(db,c,cfg,act,arg,tr,b):null
    if(panel)rows.push(...panel.rows)
-   const fixed=['danger','ranks','penalties','staff','warns','language','access']
+   if(key==='late'&&write&&act!=='more'){
+     const options=editOptions(tr)
+     if(act==='set'&&options.some(([seconds])=>seconds===+arg)){
+       cfg.editSeconds=+arg
+       ;(cfg.flags??={}).late=!!cfg.editSeconds
+       db.save(c,cfg)
+     }
+     for(const [seconds,label] of options)rows.push([b((grace(cfg)===seconds?'✓ ':'')+label,'late.set.'+seconds)])
+   }
+   const fixed=['late','danger','ranks','penalties','staff','warns','language','access']
    const on=key==='danger'?mode(cfg)!=='off':enabled(cfg,key)
    title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
    body=panel?.body||describe(f,tr,cfg)
