@@ -665,6 +665,8 @@ export const units = {
 export const words = {
   "uk": {
     "допомога": "help",
+    "команди": "help",
+    "усі команди": "help",
     "хто я": "me",
     "хто адмін": "staff",
     "адміни": "staff",
@@ -688,6 +690,7 @@ export const words = {
   },
   "en": {
     "help": "help",
+    "commands": "help",
     "admins": "staff",
     "staff": "staff",
     "who am i": "me",
@@ -713,6 +716,8 @@ export const words = {
     "рп-команды": "rp",
     "помощь": "help",
     "ириска": "help",
+    "команды": "help",
+    "все команды": "help",
     "кто админ": "staff",
     "кто администратор": "staff",
     "админы": "staff",

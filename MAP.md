@@ -84,6 +84,7 @@ Cloudflare Worker `bot-manager-iriska`, собирается из ветки `fe
 - `ask.mjs`, ask.test.mjs, questions.test.mjs — Ириска, который час / погода / кто… / вероятность. writers — последние авторы, cities — 500 городов. Worker выполняет поиск и прогноз, ответ возвращается в jobs.
 - `warnings.mjs`, warns.test.mjs, warning-extra.test.mjs — Пред, Преды, Снять пред, -пред, Сбросить преды. policy.warns задаёт третье действие. warnMigration — дата обновления, cycle:warn:ЧАТ:УЧАСТНИК защищает от одновременных наказаний.
 - `activity.mjs`, `profile.mjs`, profile.test.mjs, activity-extra.test.mjs — Кто я / Мой профиль / Профиль. people — накопленные счётчики и активность, отрицательный since — первое наблюдение. historyImported — перенос предов, window.tail — незавершённая пачка, pictures и pictureInput — картинки создателя.
+- `commands.mjs` — полный список команд для «📖 Команды»: одна тема – одно сообщение. Добавил команду – добавь строку в `book`, иначе упадёт `commands.test.mjs`.
 - `human.mjs` — короткая справка по правам, ответы на команды и подсказки (hint:ЧАТ). Снять мут, снять бан, правила. `look.mjs` печатает экраны.
 - `team.mjs`, `person.mjs` — Кто админ, Ранги, Повысить, Понизить, Снять, ссылки на людей. online только в памяти, подтверждение через card.
 - `style.mjs`, `style.test.mjs` — Оформление для создателя, icons (набор знаков), iconInput (черновик на 10 минут), повтор без Premium.

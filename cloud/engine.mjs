@@ -281,7 +281,7 @@ export class Engine {
      return
    }
    if(active&&!m.edited&&!m.sender_chat&&!m.forward_origin&&(linked||rank(this,chat,uid)||addressed(t))){
-     const bare=norm(t).replace(/^(?:ириска|іриска|iriska)[, ]+/,'')
+     const bare=norm(t).replace(/^(?:ириска|іриска|іриско|iriska)[, ]+/,'')
      const missing=/^(антиспам|антифлуд|антирейд|anti-spam|anti-flood|anti-raid)$/.test(bare)
      if(missing||cmd?.cmd==='assign'&&!linked&&!cmd.target&&!cmd.nick)return this.start({id,m,incomplete:bare,cmd:{cmd:'help'}})
    }

@@ -64,9 +64,10 @@ export async function menu(ctx){
  if(path==='main'&&db.get('open:'+actor)){
    c=db.get('open:'+actor);db.del('open:'+actor);path='settings'
  }
+ if(cmd.arg==='commands'&&!m.query&&lang)path='manual'
  const list=groups(db,actor)
  if(path==='settings'){path='main';db.set('selected:'+actor,c)}
- if(path==='main'){
+ if(path==='main'||path==='manual'&&!m.query){
    const selected=db.get('selected:'+actor)
    c=list.find(([id])=>id===selected)?.[0]||list[0]?.[0]||0
  }

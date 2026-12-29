@@ -1,5 +1,6 @@
 import {dict,parse,norm} from './rules.mjs'
 import {rp} from './catalog.mjs'
+import {book,commandList} from './commands.mjs'
 import {commands,threshold} from './access.mjs'
 import {enabled} from './features.mjs'
 import {usage,examples,groupsGuide,sections,describe} from './guide.mjs'
@@ -142,7 +143,7 @@ export async function assist(ctx){
 }
 export async function manualPage(ctx,c,cfg,path,tr,b){
  const {member,env}=ctx,rows=[]
- const [,group,no]=path.split('.')
+ const [,group]=path.split('.')
  const title=tr('📖 Команды','📖 Команди','📖 Commands')
  if(path==='audit'){
    let bot={}
@@ -162,17 +163,8 @@ export async function manualPage(ctx,c,cfg,path,tr,b){
        return label+' · '+result
      }).join('\n')}
  }
- if(!group){
-   for(const [i,[name]] of groupsGuide.entries())rows.push([b(localized(name,tr),'manual.'+i)])
-   return {title,rows,back:'main',body:tr('Выбери тему, затем команду.','Обери тему, потім команду.','Choose a topic, then a command.')}
- }
- const items=catalogue(tr).filter(x=>groupsGuide[+group][1].split(' ').includes(x.section)&&(!x.adult||enabled(cfg,'adult')))
- if(no!==undefined){
-   const item=items[+no]
-   if(!item)return {title,body:'⏳',rows,back:'manual'}
-   rows.push([b(tr(...section(item.section).name),item.section)])
-   return {title,body:cardText(item,tr,cfg),rows,back:'manual.'+group}
- }
- for(const [i,x] of items.entries())rows.push([b(x.example.split('\n')[0],path+'.'+i)])
- return {title,body:localized(groupsGuide[+group][0],tr),rows,back:'manual'}
+ // Второе число осталось от старых кнопок «одна команда – один экран».
+ if(book[group])return {...commandList(+group,tr,cfg),rows,back:'manual'}
+ for(const [i,x] of book.entries())rows.push([b(localized(x.name,tr),'manual.'+i)])
+ return {title,rows,back:'main',body:tr('Выбери тему, покажу все команды списком.','Обери тему, покажу всі команди списком.','Choose a topic to see every command.')}
 }

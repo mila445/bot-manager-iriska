@@ -109,7 +109,7 @@ export async function help(ctx){
    return ack(helpSection(tr,level,section).slice(0,195))
  }
  const rows=level>=2?helpButtons(tr,level,(text,to)=>({text,callback_data:'h:'+actor+':'+to.split('.')[1]})):[]
- if(chat<0)rows.push([link(ctx,chat)])
+ if(chat<0)rows.push([{text:tr('📖 Все команды','📖 Усі команди','📖 All commands'),url:'https://t.me/'+ctx.env.BOT_USERNAME+'?start=commands'}],[link(ctx,chat)])
  return send(guide(tr,level),markup(rows))
 }
 export function protection(ctx){

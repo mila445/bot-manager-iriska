@@ -40,5 +40,5 @@ live('Неполная команда, опечатка и личный спра
  await f.send('Антиспам');assert.match(f.last().text,/3 15/)
  f.chat=1;f.e.set('lang:1','ru');await f.send('/start');await f.tick(3)
  await f.press(/Команды/);await f.press(/Порядок/)
- assert.ok(f.list('editMessageText').at(-1).reply_markup.inline_keyboard.flat().length>2)
+ assert.match(f.list('editMessageText').at(-1).text,/Мут 10/)
 })

@@ -38,7 +38,7 @@ export function parse(text='',bot=''){
  const at=line.match(/^\/([\p{L}_]+)@(\w+)(?=\s|$)/u)
  if(at&&norm(at[2])!==norm(bot))return {cmd:'ignore'}
  if(at)line=line.replace(at[0],'/'+at[1])
- const prefix=/^(?:[!/]\s*|(?:ириска|іриска|iriska),?\s+)/iu
+ const prefix=/^(?:[!/]\s*|(?:ириска|іриска|іриско|iriska),?\s+)/iu
  const direct=prefix.test(line),body=line.replace(prefix,'').trim().replace(/\s+/g,' ')
  const name=norm(body).replace(/\?$/,'')
  if(/^(🍬 меню|меню|menu)$/u.test(name))return {cmd:'menu'}

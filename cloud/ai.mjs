@@ -110,7 +110,7 @@ const hostile=/(?:сдохни|здохни|умри|помри|(?:чтоб|що
 const insult=/(?:ты|ти|вы|ви|тебя|тебе|@\w+)(?!\p{L}).{0,32}(?:мраз|мерзот|твар|покидьок|урод|виродок|деб[иі]л|туп(?:ой|ая|а|ий)|сука|мудак)/iu
 export const suspect=t=>minor(t)||hostile.test(t)||insult.test(t)||/https?:|www\.|t\.me|@\w+|[\p{L}\d]+\.[a-zа-я]{2,}|пожалуюсь|жалоб|скарга|report|убью|вб'ю|ненавижу|ненавиджу|kill you|заработ|заробіт|пароль|скидк|знижк|crypto|розіграш|дурак|ідіот|идиот/iu.test(t)
 export function proposed(text,intent){
- const body=norm(text).replace(/^(ириска|іриска|iriska),?\s+/,'')
+ const body=norm(text).replace(/^(ириска|іриска|іриско|iriska),?\s+/,'')
  const m=body.match(/^(замуть|заглуши|mute|кикни|кікни|kick|забань|забанити|ban)\s+(его|её|ее|його|її|him|her|them)(?:\s+(.+))?$/u)
  if(intent==='warns'&&/^(сколько|скільки|how many).*(варн|попередж|warn)/.test(body))return {cmd:'warns'}
  if(!m||!['mute','kick','ban'].includes(intent))return
