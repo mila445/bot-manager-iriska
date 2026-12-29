@@ -218,7 +218,7 @@ const extra={
  access:['🔑 Права команд|🔑 Права команд|🔑 Command access','Выбери команду и минимальный ранг. Изменение действует в выбранном чате.|Обери команду та мінімальний ранг. Зміна діє в обраному чаті.|Choose a command and minimum rank. Only this group changes.',
  '«Как было» вернёт исходный порог.|«Як було» поверне початковий поріг.|Reset restores the default.']
 }
-const usage={
+export const usage={
  penalties:'mute|Мут 10 флуд;Снять мут|Заглушити 10 флуд;Зняти мут|Mute 10 flood;Unmute',
  warns:'warn|Пред флуд;Преды|Попередження флуд;Преди|Warn flood;Warns',
  reports:'report|Жалоба|Скарга|Report',ranks:'assign|Повысить 3;Ранги|Підвищити 3;Ранги|Promote 3;Ranks',

@@ -1,3 +1,4 @@
+import {assist} from './manual.mjs'
 import {processWave,waveButton} from './wave.mjs'
 import {purgeLate} from './late.mjs'
 import {route,deliver,current} from './danger.mjs'
@@ -120,6 +121,19 @@ export async function execute(db,j){
  }
  const forward=(c,d,id)=>call("forwardMessage",{chat_id:d,from_chat_id:c,message_id:id})
  const ctx={db,j,m,actor,chat,send,call,ack,env,cmd,tr,member,card,remove,moderate,valid,review,lang}
+ if(j.topic||m.data?.startsWith('doc:')){
+   j.topic??=m.data.slice(4)
+   return assist(ctx)
+ }
+ if(j.denied){
+   const reason=cfg.access?.[j.denied.cmd]>rank(db,chat,actor)?tr('Нужен ранг ','Потрібен ранг ','Required rank ')+cfg.access[j.denied.cmd]:
+     tr('Раздел выключен. Попроси владельца включить его.','Розділ вимкнено. Попроси власника увімкнути його.','This section is off. Ask the owner to enable it.')
+   return send(reason,keyboard([{text:tr('Меню','Меню','Menu'),url:'https://t.me/'+env.BOT_USERNAME+'?start=chat_'+Math.abs(chat)}]),rank(db,chat,actor)?chat:actor)
+ }
+ if(j.incomplete){
+   const ex=/флуд|flood/.test(j.incomplete)?tr('Антифлуд','Захист флуд','Guard flood')+' 5 3':/рейд|raid/.test(j.incomplete)?tr('Антирейд','Захист рейд','Guard raid')+' 8 20':/спам|spam/.test(j.incomplete)?tr('Антиспам','Захист спам','Guard spam')+' 3 15':tr('Повысить 3','Підвищити 3','Promote 3')
+   return hint(ctx,tr('Пример · ','Приклад · ','Example · ')+ex)
+ }
  if(j.wave)return processWave(ctx)
  if(m.data?.startsWith('wave:'))return waveButton(ctx)
  if(j.digest)return flushNotes(ctx)
@@ -169,7 +183,12 @@ export async function execute(db,j){
    const list=[...new Set(ids.filter(safe))]
    for(let i=0;i<list.length;i+=100){
      const batch=list.slice(i,i+100)
-     await call('deleteMessages',{chat_id:c,message_ids:batch})
+     try{await call('deleteMessages',{chat_id:c,message_ids:batch})}
+     catch(e){
+       if(!e.permanent||!mods.includes(cmd.cmd))throw e
+       await hint(ctx,tr('Дай Ириске право удалять сообщения.','Дай Ірисці право видаляти повідомлення.','Grant Iriska permission to delete messages.'))
+       return
+     }
      if(j.hit||j.type==='mod')await discount(db,c,batch)
      const w=db.windows.get(c)||db.get('window:'+c)
      if(w?.rows){for(const x of w.rows)if(batch.includes(x.id))x.deleted=true;db.set('window:'+c,w)}
@@ -253,6 +272,7 @@ export async function execute(db,j){
      }else if(op==='kick'||op==='unban')await call('unbanChatMember',{...p,only_if_banned:op==='unban'})
      else if(op!=='delete'&&!warning)return
    }catch(e){
+     if(e.permanent&&manual&&!warning)return hint(ctx,tr('Дай Ириске право блокировать участников в Telegram.','Дай Ірисці право блокувати учасників у Telegram.','Grant Iriska permission to restrict members in Telegram.'))
      if(!j.warning?.third||!e.permanent)throw e
      j.warning.failed=true
    }

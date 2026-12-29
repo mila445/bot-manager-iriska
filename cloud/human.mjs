@@ -1,3 +1,4 @@
+import {threshold} from './access.mjs'
 import {toggle} from './filters.mjs'
 import {muteEnd} from './journal.mjs'
 import {grace,editOptions} from './late.mjs'
@@ -160,7 +161,9 @@ export function protection(ctx){
 }
 export async function moderationCommand(ctx,actions){
  const {db,m,cmd,chat,actor,tr,member,card,moderate}=ctx
- if(chat>=0||!working(db.cfg(chat))||!await allowed(db,member,chat,actor,cmd.cmd))return
+ if(chat>=0)return
+ if(!working(db.cfg(chat)))return cmd.direct?hint(ctx,tr('Сначала подключи свою группу через меню.','Спершу підключи свою групу в меню.','Connect your own group in the menu first.')):undefined
+ if(!await allowed(db,member,chat,actor,cmd.cmd))return cmd.direct?hint(ctx,tr('Нужен ранг ','Потрібен ранг ','Required rank ')+threshold(db.cfg(chat),cmd.cmd)):undefined
  const reply=m.reply_to_message
  if(reply&&(reply.sender_chat||reply.chat?.id!==chat||reply.from?.is_bot))return
  let rest=cmd.arg||'',target=reply?.from?.id
@@ -168,7 +171,7 @@ export async function moderationCommand(ctx,actions){
    const [id,...words]=rest.split(/\s+/)
    if(/^\d+$/.test(id)){target=+id;rest=words.join(' ')}
  }
- if(!Number.isSafeInteger(target)||target<=0)return hint(ctx,tr('Ответь на сообщение участника.','Відповідай на повідомлення учасника.','Reply to a member.'))
+ if(!Number.isSafeInteger(target)||target<=0)return hint(ctx,tr('Ответь на сообщение участника.','Відповідай на повідомлення учасника.','Reply to a member.')+(cmd.cmd==='mute'?tr(' Пример · Мут 10 флуд',' Приклад · Мут 10 флуд',' Example · Mute 10 flood'):''))
  const task={op:cmd.cmd,c:chat,by:actor,target,name:reply?.from?.first_name,id:reply?.message_id||m.message_id,
    manual:m.message_id,thread:m.message_thread_id,reason:rest||'—'}
  if(cmd.cmd==='mute'){

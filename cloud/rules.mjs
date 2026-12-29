@@ -5,13 +5,13 @@ import {cleanCommand} from './clean.mjs'
 import {rankCommand} from './ranks.mjs'
 import {words,langs,rp,units,keys} from './catalog.mjs'
 export const norm=s=>String(s??'').normalize('NFKC').toLowerCase().replaceAll('ё','е').trim().replace(/\s+/gu,' ')
-const dict=new Map()
+export const dict=new Map()
 for(const [lang,table] of Object.entries(words))
   for(const [name,cmd] of Object.entries(table)) dict.set(norm(name),[cmd,lang])
 for(const [lang,table] of Object.entries({
  ru:{'снять мут':'unmute','снять бан':'unban',пред:'warn','снять пред':'unwarn','-пред':'unwarn',преды:'warns','сбросить преды':'resetwarns',мут:'mute',бан:'ban',варн:'warn',предупреждение:'warn',язык:'language',жалоба:'report'},
- uk:{'зняти мут':'unmute','зняти бан':'unban','зняти пред':'unwarn',преди:'warns','скинути преди':'resetwarns',заглушити:'mute',заблокувати:'ban',попередження:'warn',мова:'language',скарга:'report','правила чату':'rules','ші':'ai'},
- en:{'reset warnings':'resetwarns','reset warns':'resetwarns',mute:'mute',ban:'ban',warn:'warn',report:'report',lang:'language',language:'language',start:'start',ai:'ai',rules:'rules',terms:'terms',paysupport:'paysupport',cancelplan:'cancelplan'}
+ uk:{'вийди з чату':'leave','зняти мут':'unmute','зняти бан':'unban','зняти пред':'unwarn',преди:'warns','скинути преди':'resetwarns',заглушити:'mute',заблокувати:'ban',попередження:'warn',мова:'language',скарга:'report','правила чату':'rules','ші':'ai'},
+ en:{'leave':'leave','reset warnings':'resetwarns','reset warns':'resetwarns',mute:'mute',ban:'ban',warn:'warn',report:'report',lang:'language',language:'language',start:'start',ai:'ai',rules:'rules',terms:'terms',paysupport:'paysupport',cancelplan:'cancelplan'}
 }))for(const [name,cmd] of Object.entries(table))dict.set(name,[cmd,lang])
 export const mods=['mute','ban','warn','kick','unmute','unban','warns','unwarn','resetwarns']
 export const key=s=>Object.hasOwn(keys,norm(s))?keys[norm(s)]:norm(s)

@@ -135,7 +135,12 @@ export async function wizard({db,j,chat,m,actor,cmd,call,send,ack,member,env,val
    const panel=settings(cfg,tr,(t,x)=>b(t,'warn',x))
    text=panel.text;rows=panel.rows
  }
- if(w.step<8&&w.step!==2)text=step+text
+ if(w.step<8&&w.step!==2){
+   const why=w.step===0?tr('Выбери язык ответов. Пропустишь — останется текущий.','Обери мову відповідей. Пропустиш — лишиться поточна.','Choose the language of replies. Skip to keep the current one.'):
+     w.step===1?tr('Без прав наказания не сработают.','Без прав покарання не діятимуть.','Without permissions I cannot enforce sanctions.'):
+     tr('«Пропустить» оставит текущую настройку.','«Пропустити» залишить поточне налаштування.','Skip keeps the current setting.')
+   text=step+text+'\n'+why
+ }
  if(w.step<8){rows.push([b(tr('Пропустить','Пропустити','Skip'),'skip')]);db.set(key,w)}
  else{
    db.del(key);db.del('keyboard:'+actor)

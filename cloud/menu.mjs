@@ -1,3 +1,4 @@
+import {manualPage,release} from './manual.mjs'
 import {filters,toggle} from './filters.mjs'
 import {grace,editOptions} from './late.mjs'
 import {config} from './rules.mjs'
@@ -85,7 +86,9 @@ export async function menu(ctx){
  if(isCreator&&!path.startsWith('design')&&db.get('iconInput'))db.del('iconInput')
  if(path==='post')return (await import('./posts.mjs')).posts(ctx,true)
  if(path==='close'){db.del('input:'+actor);await ack('✓');return replaceMenu(ctx,null)}
- if(path==='locale'){
+ if(path.startsWith('manual')||path==='audit'&&level===6&&c){
+   ;({title,body,rows,back}=await manualPage(ctx,c,cfg,path,tr,b))
+ }else if(path==='locale'){
    title='🌐 Мова · Язык · Language'
    body='Обери мову · Выбери язык · Choose your language'
    rows=languages.map((x,i)=>[b(x,'lang.'+['uk','ru','en'][i])])
@@ -97,6 +100,9 @@ export async function menu(ctx){
    else body+='\n'+tr('Справка доступна всем.','Довідка доступна всім.','Anyone can browse this guide.')
    if(list.length)rows.push([b(list.length>1?'💬 '+tr('Чат','Чат','Chat')+' · '+String(cfg.title||c).slice(0,9):
      tr('💬 Мои чаты','💬 Мої чати','💬 My chats'),'groups',0,0)])
+   rows.push([b(tr('📖 Команды','📖 Команди','📖 Commands'),'manual')])
+   if(level===6&&c)rows.push([b(tr('✅ Проверить','✅ Перевірити','✅ Check setup'),'audit')])
+   if(level===6||isCreator)body+='\n'+tr('Версия · ','Версія · ','Version · ')+escape(await release())
    groupsGuide.forEach(([name,keys],i)=>{
      rows.push([b(tr(...name.split('|')),'category.'+i)])
      rows.push(...grid(keys.split(' ').map(k=>{

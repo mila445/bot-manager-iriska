@@ -1,3 +1,4 @@
+import {lookup} from './manual.mjs'
 import {watch,arrivals} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
 import {request} from './odds.mjs'
@@ -214,6 +215,8 @@ export class Engine {
    if(overdue(m,cfg)&&!spared(this,m,cfg))return queueLate(this,id,m,cfg)
    if(chat<0&&!m.query&&!m.edited&&enabled(cfg,'raid')&&!minor(t)&&await watch(this,id,m,cfg,w)){w.waveUntil=ts+60;return}
    const parsed=parse(m.text||m.caption,this.env.BOT_USERNAME)
+   const topic=!m.query&&!m.edited&&!m.forward_origin&&!m.sender_chat&&lookup(t)
+   if(topic&&(chat===uid||working(cfg)&&permitted(this,chat,uid,{cmd:'help'},cfg)))return this.start({id,m,topic})
    const writing=chat<0&&!m.query&&!m.edited&&!m.forward_origin&&!m.sender_chat&&working(cfg)&&rank(this,chat,uid,cfg)===6
    if(chat<0&&!m.query&&working(cfg)&&!(writing&&parsed?.book)){
      const block=blocked(m,cfg)
@@ -255,7 +258,17 @@ export class Engine {
    if(cmd?.life&&(!active||cmd.cmd==='thanks'&&!linked)){
      cmd=null;action.cmd=null
    }
-   if(chat<0&&cmd&&!permitted(this,chat,uid,cmd,cfg))return
+   if(chat<0&&cmd&&!permitted(this,chat,uid,cmd,cfg)){
+     if(cmd.direct&&active&&permitted(this,chat,uid,{cmd:'help'},cfg)&&this.limit(w,'denial',60)){
+       save();return this.start({id,m,denied:cmd})
+     }
+     return
+   }
+   if(active&&!m.edited&&!m.sender_chat&&!m.forward_origin&&(linked||rank(this,chat,uid)||addressed(t))){
+     const bare=norm(t).replace(/^(?:ириска|іриска|iriska)[, ]+/,'')
+     const missing=/^(антиспам|антифлуд|антирейд|anti-spam|anti-flood|anti-raid)$/.test(bare)
+     if(missing||cmd?.cmd==='assign'&&!linked&&!cmd.n)return this.start({id,m,incomplete:bare,cmd:{cmd:'help'}})
+   }
    if(active&&uid&&!m.sender_chat&&(cmd||addressed(t))){
      // A command counts as a visit but must not inflate the leaderboard.
      this.exec('UPDATE people SET lastSeen=? WHERE c=? AND u=? AND lastSeen<?',ts,chat,uid,ts-3600)
