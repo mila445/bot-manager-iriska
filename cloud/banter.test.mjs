@@ -60,8 +60,17 @@ live('Ответ на её реплику продолжает разговор 
  assert.equal((await f.send('а почему?',8,{reply_to_message:{message_id:900,from:{id:99,is_bot:true},chat:{id:G},text:'🎖 Ранги'}}))?.type,undefined)
  await f.tick(10);await f.send('Ириска, кто сегодня самый умный?',7);await f.tick(6)
  assert.equal((await reply('а почему он?',8))?.type,'talk')
- // Дневной запас ИИ кончился: на ответ молчим, а не повторяем «не могу».
- f.e.stats.talk=1e6;await f.tick(10);const m=f.list('sendMessage').length
- await reply('ау',8);assert.equal(f.list('sendMessage').length,m)
+ // Дневной запас ИИ кончился: говорим один раз в час.
+ await f.tick(10);f.e.stats.talk=3500;const m=f.list('sendMessage').length
+ await reply('ау',8);await f.tick(3);assert.equal(f.list('sendMessage').length,m+1);assert.match(f.last().text,/Наболталась.*0[23]:00/)
+ await f.tick(10);f.e.stats.talk=3500;await reply('ау',9);await f.tick(3);assert.equal(f.list('sendMessage').length,m+1)
  f.config({flags:{ask:false}});await f.tick(10);assert.equal(await reply('ну?',9),undefined)
+})
+live('Дневного запаса хватает на сотни ответов, создателю оставлено',async()=>{
+ const {reserve,caps}=await import('./ai.mjs')
+ const data={current:{author:'Участник 1',text:'а почему так получилось вчера?'},reply:{author:'Iriska (you)',text:'x'.repeat(100)},past:Array(5).fill({author:'Участник 2',text:'обычная фраза из чата'}),rules:'',adult:true,liked:[],avoid:[],dialog:[]}
+ const s={};let n=0;while(reserve(s,1,'talk',{...data,creator:false}))n++
+ console.log('ответов в сутки',n)
+ assert.ok(n>150,String(n));let mine=0;while(reserve(s,1,'talk',{...data,creator:true,flirt:true}))mine++
+ assert.ok(mine>40,String(mine));assert.ok(caps.mod+caps.talk+2000<=10000)
 })

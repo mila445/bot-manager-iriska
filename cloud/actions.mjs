@@ -422,6 +422,11 @@ export async function execute(db,j){
      // Попросили наказать, а кого или на сколько – неясно: не делаем вид, что сделали.
      if(['mute','ban','kick','warns'].includes(j.result?.intent))return send(tr('Ответь на сообщение человека и напиши, например: Мут 30 реклама','Дай відповідь на повідомлення людини й напиши, наприклад: Мут 30 реклама','Reply to the person’s message, for example: Mute 30 ads'))
      if(j.result?.answer)j.result.answer=j.result.answer.replace(/\{creator\}/gi,()=>db.cfg(chat).creatorName||tr('мой создатель','мій творець','my creator'))
+     if(j.spent){
+       const next=new Date();next.setUTCHours(24,0,0,0)
+       const at=next.toLocaleTimeString('ru',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'})
+       return send(tr('Наболталась на сегодня, язык отваливается 😮‍💨 Вернусь к разговорам в '+at+'. За порядком слежу как обычно.','Набалакалася на сьогодні, язик відпадає 😮‍💨 Повернуся до розмов о '+at+'. За порядком стежу як завжди.','I am all talked out for today 😮‍💨 Back to chatting at '+at+' Kyiv time. Still keeping order.'))
+     }
      if(!j.result?.answer&&j.replied)return
      const r=await send(j.result?.answer||tr('Сейчас не могу ответить.','Зараз не можу відповісти.','I can’t answer right now.'),j.replied?{reply_parameters:{message_id:m.message_id,allow_sending_without_reply:true}}:{})
      if(j.result?.answer&&!j.banter){j.banter=true;said(db,chat,r?.message_id,j.asked||j.sample,j.result.answer,actor)}

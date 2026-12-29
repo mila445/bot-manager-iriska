@@ -122,7 +122,7 @@ export class Engine {
      this.exec("DELETE FROM state WHERE k LIKE 'thanks:%' AND CAST(v AS INTEGER)<?",now())
      this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
      this.exec("DELETE FROM state WHERE (k LIKE 'wave:%' OR k LIKE 'signal:%' OR k LIKE 'arrivals:%' OR k LIKE 'series:%') AND json_extract(v,'$.end')<?",now())
-     this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now())
+     this.exec("DELETE FROM state WHERE k LIKE 'card:%' AND json_extract(v,'$.expires')<?",now()-3600)
    }
    this.stats.do++
    try{
@@ -426,7 +426,12 @@ export class Engine {
  async requestAI(action,data){
    const chat=action.m.chat.id,type=action.type,ts=now()
    if(type==='fight'&&!this.env.AI)return this.start(action)
-   if(!reserve(this.stats,chat,type,data,this.env.CHAT_COUNT))return action.replied?undefined:this.start(action)
+   if(!reserve(this.stats,chat,type,data,this.env.CHAT_COUNT)){
+     if(type!=='talk')return this.start(action)
+     // Запас кончился: честно говорим об этом раз в час, а не молчим и не твердим одно и то же.
+     if(ts-this.get('spent:'+chat,0)<3600)return
+     this.set('spent:'+chat,ts);action.spent=true;return this.start(action)
+   }
    this.set('day',this.stats)
    action.waiting=type;this.persist(action,9);await this.schedule(ts+9)
    return {type,data}
