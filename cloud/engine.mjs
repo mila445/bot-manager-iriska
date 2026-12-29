@@ -18,7 +18,7 @@ import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather,departed} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect,splitLegacyWords} from './rules.mjs'
-import {snapshot,tidy,ponder,judged} from './lessons.mjs'
+import {snapshot,tidy,dump,ponder,judged} from './lessons.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
 const short=['help','settings','staff','plan','language','rp']
@@ -115,6 +115,7 @@ export class Engine {
      this.exec("DELETE FROM state WHERE (k LIKE 'report:%' AND json_extract(v,'$.end')<?) OR (k LIKE 'reports:%' AND json_extract(v,'$[#-1]')<?)",now(),now()-3600)
      this.exec("DELETE FROM state WHERE k LIKE 'fight:%' AND json_extract(v,'$.end')<?",now())
      this.exec("DELETE FROM state WHERE (k LIKE 'draft:%' OR k LIKE 'published:%' OR k LIKE 'input:%') AND json_extract(v,'$.end')<?",now())
+     this.exec("DELETE FROM state WHERE k LIKE 'dump:%' AND json_extract(v,'$.end')<?",now())
      this.exec("DELETE FROM state WHERE k LIKE 'thanks:%' AND CAST(v AS INTEGER)<?",now())
      this.exec('DELETE FROM done WHERE stamp<?',now()-7*86400)
      this.exec("DELETE FROM state WHERE (k LIKE 'wave:%' OR k LIKE 'signal:%' OR k LIKE 'arrivals:%' OR k LIKE 'series:%') AND json_extract(v,'$.end')<?",now())
@@ -186,6 +187,8 @@ export class Engine {
    const chat=m.chat.id,uid=m.from?.id,ts=now(),t=m.text||m.caption||''
    if(m.successful_payment||m.refunded_payment||m.migrate_to_chat_id)return this.start({id,m})
    if(m.new_chat_title&&working(this.cfg(chat)))this.save(chat,{...this.cfg(chat),title:m.new_chat_title})
+   // Журнал: учимся на том, что туда пересылают админы и пишет Group Help.
+   if(chat<0&&!m.query&&ts-m.date<=300&&!working(this.cfg(chat)))dump(this,sources(this,chat),m)
    if(m.sender_chat?.id===chat&&ts-m.date<=300&&!m.edited&&['id','link'].includes(parse(t,this.env.BOT_USERNAME)?.cmd)){
      if(ts-this.get('anonymous:'+chat,0)>=600){
        this.set('anonymous:'+chat,ts);return this.start({id,m,anonymous:true})

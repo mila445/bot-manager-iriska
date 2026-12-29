@@ -1,27 +1,36 @@
+import {toggle} from './filters.mjs'
 import {escape} from './person.mjs'
 import {working,journal,logRoom} from './journal.mjs'
 import {link} from './reports.mjs'
 const now=()=>Math.floor(Date.now()/1000)
-export const mode=cfg=>cfg.flags?.danger||'call'
+export const mode=cfg=>cfg.flags?.danger===false?'off':cfg.flags?.danger||'call'
+// Разделы, которые сами не наказывают, а только присылают «Глянь».
+const nagging=cfg=>['spam','flood'].filter(k=>cfg.flags?.[k]!==false&&cfg.policy?.[k]?.[2]==='review')
 export function current(cfg,alert){
  return !alert||mode(cfg)===alert.mode&&(cfg.dangerVersion||0)===alert.version
 }
 export function dangerPanel(db,c,cfg,act,arg,tr,b){
  const labels={call:tr('Звать команду','Кликати команду','Alert staff'),
    quiet:tr('Тихо','Тихо','Quiet'),off:tr('Выключено','Вимкнено','Off')}
- if(act==='confirm')return {
-   body:tr('Я перестану замечать такие сообщения. Жалобы участников останутся.',
-     'Я перестану помічати такі повідомлення. Скарги залишаться.',
-     'I will stop flagging these messages. Members can still report them.'),
-   rows:[[b(tr('Да, выключить','Так, вимкнути','Yes, disable'),'danger.set.off',c,0,'danger')],
-     [b(tr('Отмена','Скасувати','Cancel'),'danger')]]}
+ if(act==='hush'){
+   cfg.ai=null;cfg.abuse=false;(cfg.flags??={}).ai=false
+   for(const k of nagging(cfg))toggle(cfg,k,false)
+   db.save(c,cfg);act='set';arg='off'
+ }
  if(act==='set'&&Object.hasOwn(labels,arg)&&mode(cfg)!==arg){
    ;(cfg.flags??={}).danger=arg
    cfg.dangerVersion=(cfg.dangerVersion||0)+1
    db.save(c,cfg);db.del('quiet:'+c)
  }
- return {rows:Object.entries(labels).map(([k,label])=>[b((mode(cfg)===k?'✓ ':'')+label,
-   k==='off'?'danger.confirm':'danger.set.'+k,c,0,k==='off'?'danger':undefined)])}
+ const ai=cfg.flags?.ai!==false&&(cfg.ai||cfg.abuse),nag=nagging(cfg)
+ const line=(name,on)=>(on?'🔔 ':'🔕 ')+name
+ const noisy=mode(cfg)!=='off'||ai||nag.length
+ return {note:'\n\n'+tr('Кто ещё может звать команду','Хто ще може кликати команду','What else can alert the team')+'\n'+[
+     line(tr('ИИ, карточка «Глянь»','ШІ, картка «На перевірку»','AI, “Check this” card'),ai),
+     line(tr('Антиспам и антифлуд без наказания','Антиспам і антифлуд без покарання','Anti-spam and anti-flood without action'),nag.length),
+     line(tr('Жалобы самих участников','Скарги самих учасників','Reports from members'),cfg.flags?.reports!==false)].join('\n'),
+   rows:[...(noisy?[[b(tr('🔕 Выключить всё','🔕 Вимкнути все','🔕 Turn all off'),'danger.hush',c,0,'danger')]]:[]),...Object.entries(labels).map(([k,label])=>[b((mode(cfg)===k?'✓ ':'')+label,
+   'danger.set.'+k,c,0,k==='off'?'danger':undefined)])]}
 }
 // Share the same deduplication record for local detection, AI and edits.
 export function claim(db,j,task){

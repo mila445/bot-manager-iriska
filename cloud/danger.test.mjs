@@ -38,12 +38,12 @@ live('Выключено · решение ИИ также молчит',async f
  await f.e.start({id:900,type:'mod',m:f.msg('текст',8),result:{category:'minor'}})
  assert.equal(f.calls.filter(x=>x.method==='sendMessage').length,0)
 })
-live('Смена режима с подтверждением и после перезапуска',async f=>{
+live('Смена режима одним нажатием и после перезапуска',async f=>{
  f.chat=1;f.e.set('lang:1','ru');await f.send('/start')
  await f.press(/Опасное/);await f.press(/Тихо/);f.reset()
  assert.equal(f.e.cfg(-1001).flags.danger,'quiet')
- await f.press(/Выключено/);assert.equal(f.e.cfg(-1001).flags.danger,'quiet')
- await f.press(/Да, выключить/);assert.equal(f.e.cfg(-1001).flags.danger,'off')
+ await f.press(/Выключено/)
+ assert.equal(f.e.cfg(-1001).flags.danger,'off')
 })
 live('Пятый ранг видит только объяснение',async f=>{
  f.config({ranks:{8:{n:5}}});f.chat=8;f.e.set('lang:8','ru');await f.send('/start',8);await f.press(/Опасное/,8)
@@ -73,4 +73,16 @@ live('Старый режим не оживляет карточку при во
  await f.press(/Опасное/);await f.press(/Тихо/);await f.press(/Звать команду/)
  f.reset();await f.card('mute',1);await wait(f)
  assert.equal(f.list('restrictChatMember').length,0)
+})
+live('Тревоги выключаются одним нажатием и правда молчат',async f=>{
+ f.env.AI={};f.config({title:'Чат',joined:'home',ai:'review',abuse:true,flags:{reports:true},policy:{spam:[3,15,'review'],flood:[4,1,'mute 10']}})
+ const page=()=>f.calls.findLast(x=>x.text&&x.reply_markup).text
+ f.chat=1;f.e.set('lang:1','ru');await f.send('/start');for(const x of [/Мои чаты/,/Чат/,/Опасное/])await f.press(x)
+ assert.match(page(),/🔔 ИИ/);assert.match(page(),/🔔 Антиспам/)
+ await f.press(/Выключить всё/)
+ const cfg=f.e.cfg(-1001);assert.equal(cfg.flags.danger,'off');assert.ok(!cfg.ai&&!cfg.abuse);assert.equal(cfg.flags.spam===false||!cfg.policy.spam,true);assert.deepEqual(cfg.policy.flood,[4,1,'mute 10'])
+ assert.match(page(),/выключено/);assert.match(page(),/🔕 ИИ/);assert.match(page(),/🔔 Жалобы/)
+ f.chat=-1001;const n=f.calls.length
+ for(const [i,t] of ['ищу девочку 12 лет','я тебя убью','https://bad.example','ты мразь','одно','одно','одно'].entries()){assert.equal(await f.send(t,i>3?300:200+i),undefined,t);await f.tick(3)}
+ assert.equal(f.calls.slice(n).filter(x=>x.method==='sendMessage').length,0)
 })

@@ -205,7 +205,7 @@ export async function menu(ctx){
    const fixed=['late','danger','ranks','penalties','staff','warns','language','access']
    const on=key==='danger'?mode(cfg)!=='off':enabled(cfg,key)
    title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
-   body=panel?.body||describe(f,tr,cfg)
+   body=describe(f,tr,cfg)+(panel?.note||'')
    if(wordNote)body+='\n'+wordNote
    if(key==='ranks'&&level>=5&&c)rows.push([b(tr('👥 Люди и ранги','👥 Люди й ранги','👥 People and ranks'),'ranks.list.0')])
    if(key==='ranks')body+='\n'+tr('1 · без наказаний\n2 · мут\n3 · пред\n4 · награды\n5 · кик, бан и ранги до 4\n6 · настройки и все ранги','1 · без покарань\n2 · мут\n3 · пред\n4 · нагороди\n5 · кік, бан і ранги до 4\n6 · налаштування та всі ранги','1 · no sanctions\n2 · mute\n3 · warn\n4 · awards\n5 · kick, ban, ranks up to 4\n6 · settings and all ranks')
