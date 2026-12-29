@@ -78,6 +78,34 @@ export function parse(text='',bot=''){
    return {cmd,lang,arg,direct}
  }
 }
+// Older menus stored comma-separated input without spaces as one word.
+// Keep the action of any separately configured word, even if it comes later.
+export function splitLegacyWords(rules){
+ const combined=([mode,w])=>mode==='word'&&w.includes(',')
+ if(!rules.some(combined))return rules
+ const known=new Set(rules.filter(([mode])=>mode==='word').map(r=>r[1]))
+ return rules.flatMap(rule=>{
+   if(!combined(rule))return [rule]
+   const parts=rule[1].split(',').map(norm).filter(Boolean)
+   if(!parts.length||parts.some(w=>!/[\p{L}\p{N}]/u.test(w)))return [rule]
+   return parts.flatMap(w=>{
+     if(known.has(w))return []
+     known.add(w)
+     return [['word',w,rule[2]]]
+   })
+ })
+}
+export const wordLimit=1000
+export function addWords(policy,text,action){
+ const words=[...new Set(text.split(/[,，;\n\r]+/u).map(norm).filter(Boolean))]
+ if(!words.length||words.some(w=>w.length>60||/[\s|]/u.test(w)||!/[\p{L}\p{N}]/u.test(w)))return {error:'word'}
+ const rules=policy.rules||[]
+ const known=new Set(rules.filter(r=>r[0]==='word').map(r=>r[1]))
+ const fresh=words.filter(w=>!known.has(w))
+ if(rules.length+fresh.length>wordLimit)return {error:'limit'}
+ policy.rules=rules.concat(fresh.map(w=>['word',w,action]))
+ return {added:fresh.length}
+}
 export function config(old,arg){
  const cfg=structuredClone(old),[head,...parts]=arg.trim().split(/\s+/),k=key(head),tail=parts.join(' ')
  function action(s){
@@ -94,10 +122,16 @@ export function config(old,arg){
      cfg[k]=[+a,+b,v]
    }
  }else if(k==='trigger'){
-   let [mode,w,s='',...extra]=tail.split('|');mode=key(mode);w=norm(w)
+   let [mode,w,s='',...extra]=tail.split('|');mode=key(mode)
+   if(mode==='word'){
+     if(extra.length||!action(s)||!w)return
+     const result=addWords(cfg,w,action(s))
+     return result.added?cfg:undefined
+   }
+   w=norm(w)
    if(extra.length||!w||w.length>60||!['part','word','phrase','exact'].includes(mode)||!action(s)||mode==='word'&&w.includes(' '))return
    cfg.rules??=[]
-   if(cfg.rules.length>=20||cfg.rules.some(([m,t])=>m===mode&&t===w))return
+   if(cfg.rules.length>=wordLimit||cfg.rules.some(([m,t])=>m===mode&&t===w))return
    cfg.rules.push([mode,w,action(s)])
  }else if(k==='room'&&(/^-\d+$/.test(tail)||key(tail)==='off'))cfg.room=Number(tail)||null
  else if(k==='channels'&&['ban','delete','off'].includes(key(tail)))cfg.channels=key(tail)==='off'?null:key(tail)
@@ -119,12 +153,58 @@ function near(a,b){
    a.slice(i+1)===b.slice(i+1)||a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2)
 }
 const esc=s=>s.replace(/[.*+?^$()|[\]\\]/g,'\\$&')
+// Prepare message tokens once. Plain word rules need no per-rule regex.
+function tokens(t){
+ const exact=new Set(t.match(/[\p{L}\p{N}_]+/gu)||[])
+ const masked=new Set(),lengths=new Map()
+ function collect(text){
+   const parts=text.match(/[\p{L}\p{N}]+/gu)||[]
+   for(let i=0;i<parts.length;i++){
+     const part=parts[i]
+     if(part.length<=61){
+       if(!lengths.has(part.length))lengths.set(part.length,new Set())
+       lengths.get(part.length).add(part)
+     }
+     let joined=''
+     for(let j=i;j<parts.length;j++){
+       joined+=parts[j]
+       if(joined.length>60)break
+       if(j===i||joined.length>=3)masked.add(joined)
+       if(/(.)\1{2,}/u.test(joined))masked.add(joined.replace(/(.)\1{2,}/gu,'$1'))
+     }
+   }
+ }
+ const clean=skeleton(t).replace(/\p{M}/gu,'').replaceAll('і','и')
+ collect(clean)
+ if(clean.includes('@'))collect(clean.replaceAll('@','а'))
+ return {exact,masked,lengths}
+}
+function disguised(index,w){
+ const b=skeleton(w).replaceAll('і','и')
+ if(index.masked.has(b))return true
+ if(b.length<6)return false
+ for(let n=b.length-1;n<=b.length+1;n++){
+   for(const token of index.lengths.get(n)||[]){
+     if(token.startsWith(b)||token.endsWith(b))continue
+     if(token[0]!==b[0]||!near(token,b))continue
+     // An arbitrary changed middle letter may form an unrelated word.
+     if(n!==b.length||token.at(-1)!==b.at(-1)||[...token].sort().join('')===[...b].sort().join(''))return true
+   }
+ }
+ return false
+}
 export function trigger(m,rules=[]){
  const t=norm(m.text||m.caption)
  const quoted=m.forward_origin||m.quote||/[«»“”"<>]/.test(t)||[...m.entities||[],...m.caption_entities||[]].some(e=>/blockquote|code|pre/.test(e.type))
- let fuzzy
+ let fuzzy,index
  for(const [i,[mode,w,action]] of rules.entries()){
    const reason='Триггер №'+(i+1),bound=pattern=>new RegExp('(?<![\\p{L}\\p{N}_])'+pattern+'(?![\\p{L}\\p{N}_])','u')
+   if(mode==='word'&&/^[\p{L}\p{N}]+$/u.test(w)){
+     index??=tokens(t)
+     if(index.exact.has(w))return {action:quoted?'review':action,reason}
+     if(!fuzzy&&disguised(index,w))fuzzy={action:'review',reason:reason+' · возможная подмена',uncertain:true}
+     continue
+   }
    if(mode==='exact'?t===w:mode==='part'?t.includes(w):bound(esc(w)).test(t))
      return {action:quoted||mode==='part'?'review':action,reason}
    const a=skeleton(t),b=skeleton(w)

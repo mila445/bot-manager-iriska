@@ -1,7 +1,7 @@
 import {manualPage,release} from './manual.mjs'
 import {filters,toggle} from './filters.mjs'
 import {grace,editOptions} from './late.mjs'
-import {config} from './rules.mjs'
+import {addWords,wordLimit} from './rules.mjs'
 import {greeting} from './welcome.mjs'
 import {dangerPanel,mode} from './danger.mjs'
 import {sections,groupsGuide,describe,demo} from './guide.mjs'
@@ -170,6 +170,20 @@ export async function menu(ctx){
      if(key==='ai'){cfg.ai=on?'review':null;if(!on)cfg.abuse=false}
      db.save(c,cfg)
    }
+   let wordNote=''
+   if(write&&key==='words'&&cmd.cmd==='input'){
+     const first=!policy.rules?.length
+     const result=addWords(policy,m.text,cfg.wordAction||'review')
+     if(result.error){
+       j.retryInput=true
+       wordNote=result.error==='limit'?tr('Список не изменён. Лимит · ','Список не змінено. Ліміт · ','List unchanged. Limit · ')+wordLimit:
+         tr('Ничего не добавила. Проверь разделители и длину слов до 60 знаков.','Нічого не додала. Перевір роздільники й довжину слів до 60 знаків.','Nothing added. Check separators and keep each word within 60 characters.')
+     }else{
+       wordNote=tr('Добавлено · ','Додано · ','Added · ')+result.added
+       if(result.added)db.save(c,cfg)
+       if(first&&!cfg.wordAction&&enabled(cfg,key))panelAct='first'
+     }
+   }
    const options=write&&configurable&&act!=='more'?filters(db,c,cfg,key,panelAct,arg,b,tr):[]
    const panel=key==='danger'&&write?dangerPanel(db,c,cfg,act,arg,tr,b):null
    if(panel)rows.push(...panel.rows)
@@ -186,12 +200,21 @@ export async function menu(ctx){
    const on=key==='danger'?mode(cfg)!=='off':enabled(cfg,key)
    title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
    body=panel?.body||describe(f,tr,cfg)
+   if(wordNote)body+='\n'+wordNote
    if(key==='ranks')body+='\n'+tr('1 · без наказаний\n2 · мут\n3 · пред\n4 · ранги\n5 · кик и бан\n6 · настройки','1 · без покарань\n2 · мут\n3 · пред\n4 · ранги\n5 · кік і бан\n6 · налаштування','1 · no sanctions\n2 · mute\n3 · warn\n4 · ranks\n5 · kick and ban\n6 · settings')
    if(options.length&&['actions','numbers','count','seconds','confirm','first'].includes(panelAct)){
      back=key
      if(['actions','first'].includes(panelAct))body+='\n'+tr('Что делать, когда поймаю?','Що робити, коли спіймаю?','What should I do when this happens?')
      if(panelAct==='confirm')body+='\n'+tr('Банить автоматически?','Блокувати автоматично?','Automatically ban members?')
      rows.push(...options)
+   }else if(key==='words'&&act==='list'){
+     back=key
+     const all=policy.rules||[],size=12,last=Math.max(0,Math.ceil(all.length/size)-1)
+     const n=Math.min(+arg,last),start=n*size,nav=[]
+     body=(n+1)+' / '+(last+1)+'\n'+all.slice(start,start+size).map((r,i)=>(start+i+1)+'. '+escape(r[1])).join('\n')
+     if(n)nav.push(b(tr('‹ Ранее','‹ Раніше','‹ Previous'),'words.list.'+(n-1)))
+     if(n<last)nav.push(b(tr('Далее ›','Далі ›','Next ›'),'words.list.'+(n+1)))
+     if(nav.length)rows.push(nav)
    }else if(act==='more'||act==='powers'){
      back=key
      body='<blockquote expandable>'+escape(act==='powers'?rights(tr):details(f,tr,cfg))+'</blockquote>'
@@ -203,18 +226,6 @@ export async function menu(ctx){
        if(cmd.cmd==='input'&&key==='welcome'){
          cfg.welcome=m.text.slice(0,500);db.save(c,cfg)
 
-       }
-       if(cmd.cmd==='input'&&key==='words'){
-         const updated=config(policy,'trigger word | '+m.text.replaceAll('|','')+' | review')
-         if(updated){
-           updated.rules.at(-1)[2]=cfg.wordAction||'review';cfg.policy=updated;db.save(c,cfg)
-           if(updated.rules.length===1&&!cfg.wordAction&&enabled(cfg,key)){
-             title=tr(...f.name)
-             body=describe(f,tr,cfg)+'\n'+tr('Что делать, когда поймаю?','Що робити, коли спіймаю?','What should I do when this happens?')
-             rows=filters(db,c,cfg,key,'first',arg,b,tr);back=key
-           }
-         }
-         else{body+='\n⚠️';j.retryInput=true}
        }
        if(cmd.cmd==='input'&&key==='rules'){
          j.pendingRules={text:m.text.slice(0,300),revision:cfg.revision||0}
@@ -229,11 +240,18 @@ export async function menu(ctx){
        }
        if(act==='input'||j.retryInput){
          j.nextInput={key,c,end:time+600}
-         body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
+         body+='\n'+(key==='words'?tr('Пришли слова через запятую или с новой строки. Пример · казино, реклама. Повторы пропущу.','Надішли слова через кому або з нового рядка. Приклад · казино, реклама. Повтори пропущу.','Separate words with commas or new lines. Example · casino, ads. Duplicates are skipped.'):tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message'))
        }
        if(key==='welcome')body+='\n'+tr('{имя} — упоминание, {чат} — название. Так увидит чат:','{имя} — згадка, {чат} — назва. Вигляд у чаті:','{имя} mentions the newcomer, {чат} is the group name. Preview:')+'\n'+greeting(cfg,tr('Лис','Лис','Fox'),tr)
-       else if(!j.pendingRules&&back!==key)body+='\n'+escape(key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ').slice(0,300)||tr('Список пуст','Список порожній','Empty list'))
-       if(back!==key&&key==='words'&&cmd.cmd==='input'&&!j.retryInput)body=describe(f,tr,cfg)+'\n'+escape(cfg.policy.rules.map(x=>x[1]).join(', ').slice(0,250))
+       else if(key==='rules'&&!j.pendingRules)body+='\n'+escape((cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600))
+       if(key==='words'){
+         const all=policy.rules||[]
+         body+='\n'+tr('В списке','У списку','In list')+' · '+all.length+' / '+wordLimit
+         if(all.length){
+           body+='\n'+escape(all.slice(0,4).map(r=>r[1]).join(', '))+(all.length>4?'…':'')
+           rows.push([b(tr('📋 Список','📋 Список','📋 List'),'words.list.0')])
+         }
+       }
        if(back!==key)rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(key==='log'&&cfg.dest){

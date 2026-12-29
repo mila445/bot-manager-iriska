@@ -83,8 +83,8 @@ const extras={
 }
 export function cardText(item,tr,cfg){
  const {k,example}=item,f=section(item.section)
- const access=['certificate','marriage'].includes(k)?'marry':k
- const n=['menu','start','locale','plan','terms','paysupport','cancelplan'].includes(k)?0:threshold(cfg,access)
+ const access=k==='certificate'?'marry':k
+ const n=['marriage','menu','start','locale','plan','terms','paysupport','cancelplan'].includes(k)?0:threshold(cfg,access)
  const result=extras[k]?localized(extras[k],tr):commands[k]?localized(commands[k][1],tr):tr('Оплата сейчас отключена','Оплату зараз вимкнено','Billing is disabled')
  const reply=['mute','ban','kick','unmute','unban','warn','unwarn','report','assign','demote','marry','play','thanks','award','stickerRule'].includes(k)
  const mode=enabled(cfg,item.section)?'✓':'○'

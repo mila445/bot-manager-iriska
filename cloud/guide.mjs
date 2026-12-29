@@ -90,9 +90,9 @@ const tips={
  raid:('После сигнала проверь последние сообщения новичков.|'+
    'Після сигналу перевір останні повідомлення новачків.|'+
    'After an alert, look at recent messages from newcomers.'),
- words:('Выбирай точные фразы, чтобы не мешать обычной беседе.|'+
-   'Обирай точні фрази, щоб не заважати звичайній розмові.|'+
-   'Choose specific phrases to avoid flagging everyday conversation.'),
+ words:('«Кот» не заденет «котёнок». Для проверки без наказания напиши в группе «Защита тест к.о.т».|'+
+   '«Кіт» не зачепить «кітель». Для перевірки без покарання напиши «Захист тест к.і.т».|'+
+   '“Cat” skips “catalog”. Try “Guard test c.a.t” in the group without taking action.'),
  ai:('Проверь соседние реплики, прежде чем принять решение.|'+
    'Переглянь сусідні репліки, перш ніж ухвалити рішення.|'+
    'Read the surrounding conversation before you decide.'),

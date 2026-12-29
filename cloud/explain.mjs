@@ -56,7 +56,9 @@ export function explain(f,tr,cfg,examples=[],cmd){
  }
  if(k==='words'){
    result=[...new Set(cfg.policy?.rules?.map(r=>punishment(r[2],tr))||[])].join(', ')||punishment(cfg.wordAction||'review',tr)
-   how=tr('«Изменить» добавит слово, «Наказание» для всех слов','«Змінити» додасть слово, «Покарання» для всіх слів','Edit adds a word. Action applies to all words')
+   when=tr('целое слово из списка или попытка его замаскировать','ціле слово зі списку або спроба його замаскувати','a listed word or a disguised spelling')
+   if(result!==punishment('review',tr))result+=tr('. При подмене букв только позову команду','. За підміни літер лише покличу команду','. Suspected disguises only alert staff')
+   how=tr('«Изменить» → слова через запятую. «Наказание» для всего списка','«Змінити» → слова через кому. «Покарання» для всього списку','Edit → comma-separated words. Action applies to the whole list')
  }
  if(k==='warns'){result=consequence(warnPolicy(cfg),tr);how=tr('выбери меру и срок ниже','обери дію й час нижче','pick penalty and duration below')}
  if(k==='late')when=(cfg.editSeconds||300)/60+tr(' мин после отправки',' хв після надсилання',' min after sending')

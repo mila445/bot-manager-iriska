@@ -19,7 +19,7 @@ const sections={rp:'rp',play:'rp',report:'reports',me:'profile',clean:'clean',in
  stickerRule:'stickers',ask:'ask',greet:'welcome'}
 export function permitted(db,c,id,cmd={},cfg=db.cfg(c)){
  const k=cmd.down&&cmd.cmd==='assign'?'demote':cmd.cmd==='locale'?'language':cmd.cmd
- if(cfg.access?.[k]!=null&&rank(db,c,id,cfg)<cfg.access[k])return false
+ if(k!=='marriage'&&cfg.access?.[k]!=null&&rank(db,c,id,cfg)<cfg.access[k])return false
  return enabled(cfg,cmd.life||sections[k])&&(!cmd.adult||enabled(cfg,'adult'))
 }
 export function source(j){

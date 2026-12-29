@@ -117,7 +117,7 @@ export async function life(ctx,item,op,k){
    }
    await ack('✓');return reply(j.lifeReply)
  }
- if(level<threshold(cfg,['marriage','certificate'].includes(cmd.cmd)?'marry':cmd.cmd))return
+ if(cmd.cmd!=='marriage'&&level<threshold(cfg,cmd.cmd==='certificate'?'marry':cmd.cmd))return
  const bad=()=>reply(tr('Проверь длину и убери ссылки.','Перевір довжину й прибери посилання.','Check the length and remove links.'))
  const saved=()=>reply(tr('✓ Сохранила','✓ Зберегла','✓ Saved'))
  if(feature==='draw')return draw(ctx)

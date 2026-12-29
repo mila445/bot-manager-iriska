@@ -17,7 +17,7 @@ import {register} from './reports.mjs'
 import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather,departed} from './welcome.mjs'
 import {delays,enabled} from './features.mjs'
-import {parse,norm,detect} from './rules.mjs'
+import {parse,norm,detect,splitLegacyWords} from './rules.mjs'
 import {context,minor,suspect,reserve,parseAI} from './ai.mjs'
 import {execute} from './actions.mjs'
 const short=['help','settings','staff','plan','language','rp']
@@ -71,7 +71,11 @@ export class Engine {
  get(k,d=null){const row=this.exec('SELECT v FROM state WHERE k=?',k)[0];return row?JSON.parse(row.v):d}
  set(k,v){this.exec('INSERT INTO state VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',k,JSON.stringify(v))}
  del(k){this.exec('DELETE FROM state WHERE k=?',k)}
- cfg(c){return this.get(key(c),{})}
+ cfg(c){
+   const cfg=this.get(key(c),{})
+   if(cfg.policy?.rules)cfg.policy.rules=splitLegacyWords(cfg.policy.rules)
+   return cfg
+ }
  save(c,data){this.set(key(c),data)}
  limit(w,k,seconds,n=1){
    const a=(w.rates[k]||[]).filter(t=>now()-t<seconds)
