@@ -1,5 +1,5 @@
 import {working,logRoom} from './journal.mjs'
-import {groups} from './menu.mjs'
+import {groups,replaceMenu,discard,menu} from './menu.mjs'
 import {creator,rank} from './ranks.mjs'
 import {link} from './reports.mjs'
 const now=()=>Math.floor(Date.now()/1000)
@@ -34,6 +34,9 @@ export async function posts(ctx,start=false){
    db.del(k);return ack('✓')
  }
  let d=j.draft
+ if(!start&&m.query&&db.get('menu:'+actor)?.mid!==m.message_id){
+   await discard(ctx,m.message_id);return expired()
+ }
  if(!d){
    if(start){
      if(!creator(db,actor)&&!destinations(db,actor).length)return ack(no)
@@ -41,7 +44,7 @@ export async function posts(ctx,start=false){
    }else{
      if(!old||old.end<=now()||m.query&&m.data.split(':')[1]!==old.code)return expired()
      d=old
-     if(op==='cancel'){db.del(key);return ack(tr('Отменила','Скасувала','Cancelled'))}
+     if(op==='cancel'){j.cancelDraft=true;await ack('✓');return menu({...ctx,m:{...m,query:null,text:''},cmd:{cmd:'menu'}})}
      const move=step=>{d.history.push(d.step);d.step=step}
      delete d.error
      if(op==='back')d.step=d.history.pop()||'text'
@@ -100,7 +103,7 @@ export async function posts(ctx,start=false){
  if(step==='label')text=tr('Название кнопки до 18 знаков','Назва кнопки до 18 знаків','Button label up to 18 characters')
  if(step==='url')text=tr('Пришли адрес','Надішли адресу','Send URL')+' · https:// / tg://'
  if(step==='preview'){
-   try{await deliver(call,d,actor)}catch(e){if(!e.permanent)throw e;d.error=tr('Telegram отклонил оформление или ссылку','Telegram відхилив оформлення або адресу','Telegram rejected formatting or URL')}
+   try{j.preview=(await deliver(call,d,actor)).message_id}catch(e){if(!e.permanent)throw e;d.error=tr('Telegram отклонил оформление или ссылку','Telegram відхилив оформлення або адресу','Telegram rejected formatting or URL')}
    text=tr('Предпросмотр','Перегляд','Preview')
    rows.push([b(tr('Изменить текст','Змінити текст','Edit text'),'text'),b(tr('Медиа','Медіа','Media'),'media'),b(tr('Кнопки','Кнопки','Buttons'),'buttons')])
    if(!d.error)rows.push([b(tr('💬 Чаты','💬 Чати','💬 Chats'),'chats')])
@@ -139,5 +142,6 @@ export async function posts(ctx,start=false){
      if(r.mid)rows.push([{text:tr('Удалить пост','Видалити допис','Delete post')+' '+(i+1),callback_data:'p:'+r.code+':delete',style:i<2?'danger':undefined}])
    }
  }else rows.push([b(tr('‹ Назад','‹ Назад','‹ Back'),'back'),b(tr('✕ Отмена','✕ Скасувати','✕ Cancel'),'cancel')])
- return send((d.error?d.error+'\n':'')+text,{reply_markup:{inline_keyboard:rows},link_preview_options:{is_disabled:true}})
+ const result=await send((d.error?d.error+'\n':'')+text,{reply_markup:{inline_keyboard:rows},link_preview_options:{is_disabled:true}})
+ await replaceMenu(ctx,step==='publish'?null:{post:true,mid:result.message_id,preview:j.preview,end:d.end})
 }

@@ -204,7 +204,7 @@ export class Engine {
    let cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&(m.text||m.photo&&parsed?.book)&&parsed
    if(chat===uid&&String(uid)===String(this.env.OWNER_ID)&&!m.edited&&!query&&!m.forward_origin&&
       !['menu','start'].includes(cmd?.cmd)&&this.get('iconInput')?.end>ts)return this.start({id,m,cmd:{cmd:'iconInput'}})
-   if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts)return this.start({id,m,cmd:{cmd:'draft'}})
+   if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts&&this.get('menu:'+uid)?.post)return this.start({id,m,cmd:{cmd:'draft'}})
    if(chat===uid&&m.photo&&String(uid)===String(this.env.OWNER_ID)&&this.get('pictureInput')>ts){
      return this.start({id,m,cmd:{cmd:'picture'}})
    }

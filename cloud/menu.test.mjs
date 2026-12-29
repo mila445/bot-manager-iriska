@@ -31,3 +31,34 @@ live('При быстром выборе языка постоянная кно�
  f.chat=1;await f.send('/start');await f.press(/Русский/);await f.tick(2)
  assert.ok(f.list('sendMessage').some(x=>x.reply_markup?.keyboard?.[0][0].text==='🍬 Меню'))
 })
+live('Три меню, повтор после сна, отказ удаления',async f=>{
+ f.chat=1;f.e.set('lang:1','ru')
+ const ids=[]
+ for(let i=0;i<3;i++){
+   f.id+=100
+   const message=f.msg('🍬 Меню'),u={message,update_id:message.message_id}
+   await f.run(u);await f.tick(3)
+   ids.push(f.e.get('menu:1').mid)
+   f.reset();await f.run(u)
+   assert.ok(f.list('deleteMessage').some(x=>x.message_id===message.message_id))
+   f.handle=m=>m==='deleteMessage'?{ok:false,error_code:400}:null
+ }
+ const removed=f.list('deleteMessage').map(x=>x.message_id)
+ assert.deepEqual(ids.map(x=>removed.includes(x)),[true,true,false])
+})
+live('Ошибка отправки сохраняет прежнее меню',async f=>{
+ f.chat=1;await f.send('/start');await f.tick(3)
+ const old=f.e.get('menu:1')
+ f.handle=m=>m==='sendMessage'?{ok:false,error_code:403}:null
+ await f.send('Меню')
+ assert.deepEqual(f.e.get('menu:1'),old)
+})
+live('Приветствие сохраняет текст человека и заменяет подсказку',async f=>{
+ f.chat=1;f.e.set('lang:1','ru')
+ await f.send('/start');await f.tick(3);await f.press(/Приветствие/);await f.press(/Изменить/)
+ const old=f.e.get('menu:1').mid
+ f.id=100;await f.send('Добрый вечер');await f.tick(3)
+ assert.ok(f.list('deleteMessage').some(x=>x.message_id===old))
+ assert.ok(!f.list('deleteMessage').some(x=>x.message_id===101))
+ await f.press(/Все разделы/)
+})

@@ -98,7 +98,7 @@ export async function pictures(ctx,op,index){
  }
  if(op==='delete')pics.ids.splice(+index,1)
  if(op==='mode')pics.own=index==='own'
- if(op==='view'&&pics.ids[index])await call('sendPhoto',{chat_id:actor,photo:pics.ids[index]})
+ if(op==='view'&&pics.ids[index])j.preview=(await call('sendPhoto',{chat_id:actor,photo:pics.ids[index]})).message_id
  db.set('pictures',pics)
  return pics
 }

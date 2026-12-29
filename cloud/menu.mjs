@@ -1,3 +1,5 @@
+import {config} from './rules.mjs'
+import {greeting} from './welcome.mjs'
 import {dangerPanel,mode} from './danger.mjs'
 import {sections,groupsGuide,describe} from './guide.mjs'
 import {accessPanel} from './access.mjs'
@@ -13,6 +15,17 @@ const span=(n,tr)=>!n?tr('не удалять','не видаляти','keep'):n
 export const groups=(db,id,min=5)=>db.exec("SELECT k,v FROM state WHERE k LIKE 'chat:%'").map(({k,v})=>[+k.slice(5),JSON.parse(v)]).filter(([c,cfg])=>c<0&&
   working(cfg)&&rank(db,c,id,cfg)>=min)
 const grid=a=>a.reduce((rows,b,i)=>{if(i%2===0)rows.push([]);rows.at(-1).push(b);return rows},[])
+export async function discard(ctx,...ids){
+ for(const id of new Set(ids.filter(Boolean))){
+   try{await ctx.call('deleteMessage',{chat_id:ctx.actor,message_id:id})}catch{}
+ }
+}
+export async function replaceMenu(ctx,next){
+ const key='menu:'+ctx.actor,prev=ctx.db.get(key)
+ if(next)ctx.db.set(key,next)
+ else ctx.db.del(key)
+ await discard(ctx,...[prev?.mid,prev?.preview].filter(id=>id!==next?.mid&&id!==next?.preview))
+}
 export async function menu(ctx){
  const {db,j,m,actor,chat,send,call,ack,env,cmd}=ctx
  if(cmd.cmd==='keyboard'){
@@ -27,16 +40,18 @@ export async function menu(ctx){
 
  const deep=cmd.arg?.match(/^chat_(\d+)$/)
  if(deep&&rank(db,-Number(deep[1]),actor)>=5)db.set('open:'+actor,-Number(deep[1]))
- const expired=()=>ack(tr('Открой меню заново','Відкрий меню знову','Please reopen the menu'))
+ const expired=async()=>{
+   if(m.query&&prev?.mid!==m.message_id)await discard(ctx,m.message_id)
+   return ack(tr('Открой меню заново','Відкрий меню знову','Please reopen the menu'))
+ }
  if(m.query){
    const [,code,index]=m.data.split(':')
-   if(!prev||prev.code!==code||prev.mid!==m.message_id||prev.end<=time||!prev.ops[index])return expired()
+   if(!prev||prev.code!==code||prev.mid!==m.message_id||prev.end<=time||!prev.ops?.[index])return expired()
    ;[path,c,page]=prev.ops[index]
    if(path==='sheet'){
      sheet=page
      ;[path,c,page]=prev.view
    }
-   db.del(key)
  }
  if(path.startsWith('lang.')){
    lang=path.split('.')[1];db.set('lang:'+actor,lang);path='main'
@@ -50,7 +65,12 @@ export async function menu(ctx){
    const selected=db.get('selected:'+actor)
    c=list.find(([id])=>id===selected)?.[0]||list[0]?.[0]||0
  }
- if(db.get('input:'+actor))db.del('input:'+actor)
+ if(cmd.cmd==='input'){
+   const input=j.input??=db.get('input:'+actor)
+   if(!input||rank(db,input.c,actor)!==6)return
+   path=input.key;c=input.c
+ }
+ if(cmd.cmd==='picture')path='pictures.upload'
  const cfg=db.cfg(c),level=rank(db,c,actor,cfg),isCreator=creator(db,actor)
  if(c&&level<5)return expired()
  const ops=[],code=j.menuCode??=crypto.randomUUID().slice(0,10)
@@ -62,7 +82,7 @@ export async function menu(ctx){
  if(isCreator&&cmd.cmd==='iconInput')path='design.input'
  if(isCreator&&!path.startsWith('design')&&db.get('iconInput'))db.del('iconInput')
  if(path==='post')return (await import('./posts.mjs')).posts(ctx,true)
- if(path==='close'){await ack('✓');return call('deleteMessage',{chat_id:chat,message_id:m.message_id})}
+ if(path==='close'){db.del('input:'+actor);await ack('✓');return replaceMenu(ctx,null)}
  if(path==='locale'){
    title='🌐 Мова · Язык · Language'
    body='Обери мову · Выбери язык · Choose your language'
@@ -149,12 +169,32 @@ export async function menu(ctx){
      if(write&&!fixed.includes(key)&&!['log','adult'].includes(key)&&(key!=='words'||policy.rules?.length))rows.push([b(on?tr('Выключить','Вимкнути','Turn off'):tr('Включить',
        'Увімкнути','Enable'),key+'.toggle.'+Number(!on),c,page,on?'danger':'success')])
      if(write&&['rules','words','welcome'].includes(key)){
-       if(act==='input'){
-         db.set('input:'+actor,{key,c,end:time+600})
+       if(cmd.cmd==='input'&&key==='welcome'){
+         cfg.welcome=m.text.slice(0,500);db.save(c,cfg)
+         body+='\n'+greeting(cfg,m.from.first_name||'👋',tr)
+       }
+       if(cmd.cmd==='input'&&key==='words'){
+         const updated=config(policy,'trigger word | '+m.text.replaceAll('|','')+' | review')
+         if(updated){cfg.policy=updated;db.save(c,cfg)}
+         else{body+='\n⚠️';j.retryInput=true}
+       }
+       if(cmd.cmd==='input'&&key==='rules'){
+         j.pendingRules={text:m.text.slice(0,300),revision:cfg.revision||0}
+         body='📋 '+escape(j.pendingRules.text)
+         rows.push([b(tr('Сохранить','Зберегти','Save'),'rules.save')])
+         back='rules'
+       }
+       if(key==='rules'&&act==='save'){
+         if(!prev.pendingRules||prev.pendingRules.revision!==(cfg.revision||0)||!working(cfg))return expired()
+         Object.assign(cfg,{rulebook:undefined,bookVersion:j.id,rulesText:prev.pendingRules.text})
+         db.save(c,cfg)
+       }
+       if(act==='input'||j.retryInput){
+         j.nextInput={key,c,end:time+600}
          body+='\n'+tr('Пришли текст одним сообщением','Надішли текст одним повідомленням','Send the text in one message')
        }
-       body+='\n'+escape(key==='welcome'?cfg.welcome||tr('Привет, малыш, добро пожаловать в чат','Привіт, малюче, ласкаво просимо до чату',
-         'Hey there, welcome to the chat!'):key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):policy.rules?.map(x=>x[1]).join(', ')||'—')
+       if(!j.pendingRules)body+='\n'+escape(key==='welcome'?cfg.welcome||tr('Привет, малыш, добро пожаловать в чат','Привіт, малюче, ласкаво просимо до чату',
+         'Hey there, welcome to the chat!'):key==='rules'?(cfg.rulesText||tr('Правил пока нет. Напиши в группе +правила и с новой строки текст.','Правил поки немає. Напиши в групі +правила і з нового рядка текст.','No rules yet. Send +rules in the group, then the text on a new line.')).slice(0,600):cfg.policy.rules?.map(x=>x[1]).join(', ')||'—')
        rows.push([b(tr('✏ Изменить','✏ Змінити','✏ Edit'),key+'.input')])
      }
      if(write&&key==='log')rows.push([b(tr('Выбрать журнал','Обрати журнал','Choose log'),'log.pick')])
@@ -238,7 +278,11 @@ export async function menu(ctx){
    await ack('✓')
    await call('editMessageText',{chat_id:chat,message_id:mid,text,...extra})
  }else mid=(await send(text,extra)).message_id
- db.set(key,{view:[path.startsWith('pictures.')?'pictures':path.startsWith('access.')?path.split('.').slice(0,2).join('.'):path,c,page],code,ops,mid,end:time+3600})
+ if(j.nextInput)db.set('input:'+actor,j.nextInput)
+ else if(db.get('input:'+actor))db.del('input:'+actor)
+ if(j.cancelDraft)db.del('draft:'+actor)
+ await replaceMenu(ctx,{pendingRules:j.pendingRules,preview:j.preview,view:[path.startsWith('pictures.')?'pictures':path.startsWith('access.')?path.split('.').slice(0,2).join('.'):path,c,page],code,ops,mid,end:time+3600})
+ if(!m.query&&/^\s*(?:\/start(?:@\w+)?(?: .*)?|(?:🍬 )?(?:меню|menu))\s*$/iu.test(m.text||'')&&mid!==m.message_id)await discard(ctx,m.message_id)
  if(lang&&(!m.query||m.data&&prev.ops[+m.data.split(':')[2]][0].startsWith('lang.'))&&!db.get('keyboard:'+actor)){
    await db.start({id:-2000000000000-j.id,m:{chat:m.chat,from:m.from,date:time},cmd:{cmd:'keyboard'}})
  }
