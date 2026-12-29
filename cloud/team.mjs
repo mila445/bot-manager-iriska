@@ -68,22 +68,54 @@ export async function roster({db,j,chat:c,tr,send,member}){
  }
  for(const page of j.pages)await send(page,{parse_mode:'HTML'})
 }
+export function whois(db,c,nick,m={}){
+ const same=x=>x?.toLowerCase()===nick.toLowerCase(),from=m.reply_to_message?.from
+ if(same(from?.username))return from.id
+ return ((db.writers||db.get('writers',{})).rooms?.[c]||[]).findLast(x=>same(x[2]))?.[0]
+}
+// «Ранги» в личке: список команды кнопками, повысить, понизить, снять.
+export function rankPanel(db,c,cfg,actor,path,b,tr){
+ const [,act,id,n]=path.split('.'),titles=[tr('Без ранга','Без рангу','No rank'),...rankTitles(tr)],a=rank(db,c,actor,cfg)
+ let note=''
+ if(act==='set'){
+   note=assign(db,c,actor,+id,+n)?'✓ '+tr('Готово','Готово','Done'):tr('Равного или старшего изменить нельзя.','Рівного чи старшого змінити не можна.','You cannot change an equal or higher rank.')
+   cfg=db.cfg(c)
+ }
+ const title=tr('👥 Люди и ранги','👥 Люди й ранги','👥 People and ranks')
+ const row=cfg.ranks?.[id]
+ if(['who','set'].includes(act)&&row){
+   const free=creator(db,actor)||row.n<a
+   const rows=free&&!creator(db,id)?Array.from({length:a===6?5:4},(_,i)=>i+1).filter(i=>i!==1||!row.n).map(i=>[b((row.n===i?'✓ ':'')+titles[i],'ranks.set.'+id+'.'+i)]):[]
+   if(rows.length&&row.n)rows.push([b(tr('✕ Снять ранг','✕ Зняти ранг','✕ Remove rank'),'ranks.set.'+id+'.0')])
+   return {title,body:person(id,row.name||id)+' · '+titles[row.n]+(note?'\n'+note:rows.length?'':'\n'+tr('Равного или старшего изменить нельзя.','Рівного чи старшого змінити не можна.','You cannot change an equal or higher rank.')),rows,back:'ranks.list.0'}
+ }
+ const list=Object.entries(cfg.ranks||{}).filter(([k,x])=>x.n>0&&!creator(db,k)).sort((x,y)=>y[1].n-x[1].n)
+ // Длинный список листает само меню.
+ const rows=list.map(([k,x])=>[b(x.n+' · '+[...String(x.name||k)].slice(0,18).join(''),'ranks.who.'+k)])
+ return {title,body:list.length?tr('Нажми на человека, чтобы сменить или снять ранг.','Натисни на людину, щоб змінити або зняти ранг.','Tap a person to change or remove their rank.'):
+   tr('Команды пока нет. В чате ответь человеку: Повысить 3','Команди ще немає. У чаті дай відповідь людині: Підвищити 3','No team yet. In the chat, reply with Promote 3.'),rows,back:'ranks'}
+}
 export async function changeRank(ctx,confirmed){
  const {cmd,db,j,m,actor,chat,member,send,tr,card}=ctx
  const symbols=signs(db)
  const a=rank(db,chat,actor)
  if(a<2)return
- const deny=()=>{j.ttl='notice';return send(tr('Не хватает прав для этого ранга.','Недостатньо прав для цього рангу.','Your rank cannot make this change.'))}
- if(a<4)return deny()
- const target=cmd.target||m.reply_to_message?.from?.id
- if(!target||m.reply_to_message?.from?.is_bot||m.reply_to_message?.sender_chat)return
+ const say1=(...x)=>{j.ttl='notice';return send(tr(...x))}
+ const deny=()=>say1('Не хватает прав для этого ранга.','Недостатньо прав для цього рангу.','Your rank cannot make this change.')
+ if(a<5)return say1('Ранги раздают владельцы и главные администраторы.','Ранги роздають власники та головні адміністратори.','Only owners and head admins change ranks.')
+ const target=cmd.target||(cmd.nick?whois(db,chat,cmd.nick,m):m.reply_to_message?.from?.id)
+ if(cmd.nick&&!target)return say1('Не знаю @'+cmd.nick+'. Ответь на его сообщение или открой в меню «Ранги».','Не знаю @'+cmd.nick+'. Дай відповідь на його повідомлення або відкрий у меню «Ранги».','I do not know @'+cmd.nick+'. Reply to their message or open Ranks in the menu.')
+ if(!target||!cmd.target&&!cmd.nick&&(m.reply_to_message?.from?.is_bot||m.reply_to_message?.sender_chat))return
  const old=rank(db,chat,target)
  const n=cmd.n??(cmd.down?old<=2?0:old-1:Math.max(2,old+1))
  if(!j.promotion){
+   if(cmd.down&&!old)return say1('У этого человека нет ранга.','Ця людина не має рангу.','This member has no rank.')
+   if(target!==actor&&!creator(db,actor)&&old>=a)return say1('Равного или старшего изменить нельзя.','Рівного чи старшого змінити не можна.','You cannot change an equal or higher rank.')
    if(target===actor||creator(db,target)||cmd.down!==(n<old)||old===n||n>6||n===6&&(!creator(db,actor)||cmd.n!==6))return deny()
-   const user=await member(chat,target)
-   if(!['member','administrator','creator'].includes(user.status)&&!(user.status==='restricted'&&user.is_member)||user.user?.is_bot)return
-   const name=cmd.name||(!cmd.target&&m.reply_to_message?.from.first_name)||user.user?.first_name||db.cfg(chat).ranks?.[target]?.name
+   // Снять ранг можно и с того, кто уже вышел.
+   const user=await member(chat,target).catch(e=>{if(n<old&&e.permanent)return {};throw e})
+   if(n>old&&(!['member','administrator','creator'].includes(user.status)&&!(user.status==='restricted'&&user.is_member)||user.user?.is_bot))return
+   const name=cmd.name||(!cmd.target&&!cmd.nick&&m.reply_to_message?.from.first_name)||user.user?.first_name||db.cfg(chat).ranks?.[target]?.name
    if(n===6&&!confirmed)return card(chat,tr('Передать все права?','Надати всі права?','Grant full control?')+' '+(name||target),
      {actor,promotion:{target,n,down:false,name}},[[[tr('Да, сделать владельцем','Так, зробити власником','Yes, make owner'),'grant'],
        [tr('Отмена','Скасувати','Cancel'),'skip']]])
@@ -94,9 +126,9 @@ export async function changeRank(ctx,confirmed){
  const phrase=say(db,j,cmd.down?'demote':'promote',tr)
  const who=person(target,p.name)
  const title=titles[p.n].toLowerCase()
- const caps=tr('без прав|шутка|мут|мут и преды|раздача младших рангов|бан и очистка|управление чатом',
- 'без прав|жарт|мут|мут і преди|надання молодших рангів|бан і очищення|керування чатом',
- 'no powers|joke|mute|mute and warn|appoint junior staff|ban and clean|manage the chat').split('|')
+ const caps=tr('без прав|шутка|мут|мут и преды|мут, преды и награды|бан и очистка|управление чатом',
+ 'без прав|жарт|мут|мут і преди|мут, преди й нагороди|бан і очищення|керування чатом',
+ 'no powers|joke|mute|mute, warn|mute, warn and awards|ban and clean|manage the chat').split('|')
  const head=phrase.includes('{name}')?phrase.replace('{name}',()=>who)+title:phrase+' · '+who+' · '+title
  return send(symbols[p.n]+' '+head+'\n<blockquote>'+tr('Раньше','Раніше','Previously')+' · '+(p.old?symbols[p.old]+' ':'')+titles[p.old]+
    '\n'+tr('Права','Права','Powers')+' · '+caps[p.n]+'</blockquote>'+(cmd.down?'':'\n'+tr('Поздравляю с новой ролью!','Вітаю з новою роллю!','Enjoy your new role!')),{parse_mode:'HTML'})

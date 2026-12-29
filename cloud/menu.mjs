@@ -1,3 +1,4 @@
+import {rankPanel} from './team.mjs'
 import {manualPage,release} from './manual.mjs'
 import {filters,toggle} from './filters.mjs'
 import {grace,editOptions} from './late.mjs'
@@ -145,6 +146,8 @@ export async function menu(ctx){
    const f=sections.find(x=>x.key===path.split('.')[0])
    title='🧪 '+tr(...f.name);back=f.key
    body='<blockquote>'+ (f.key==='welcome'?greeting(cfg,tr('Лис','Лис','Fox'),tr):escape(demo(f,tr,cfg)))+'</blockquote>'
+ }else if(path.startsWith('ranks.')&&path!=='ranks.more'&&level>=5&&c){
+   ;({title,body,rows,back}=rankPanel(db,c,cfg,actor,path,b,tr))
  }else if(path.startsWith('access')&&level===6&&c){
    ;({title,body,rows,back}=accessPanel(db,c,cfg,path,b,tr))
    if(path==='access')body=describe(sections.find(f=>f.key==='access'),tr,cfg)
@@ -201,7 +204,8 @@ export async function menu(ctx){
    title+=' · '+(on?tr('✅ включено','✅ увімкнено','✅ enabled'):tr('○ выключено','○ вимкнено','○ disabled'))
    body=panel?.body||describe(f,tr,cfg)
    if(wordNote)body+='\n'+wordNote
-   if(key==='ranks')body+='\n'+tr('1 · без наказаний\n2 · мут\n3 · пред\n4 · ранги\n5 · кик и бан\n6 · настройки','1 · без покарань\n2 · мут\n3 · пред\n4 · ранги\n5 · кік і бан\n6 · налаштування','1 · no sanctions\n2 · mute\n3 · warn\n4 · ranks\n5 · kick and ban\n6 · settings')
+   if(key==='ranks'&&level>=5&&c)rows.push([b(tr('👥 Люди и ранги','👥 Люди й ранги','👥 People and ranks'),'ranks.list.0')])
+   if(key==='ranks')body+='\n'+tr('1 · без наказаний\n2 · мут\n3 · пред\n4 · награды\n5 · кик, бан и ранги до 4\n6 · настройки и все ранги','1 · без покарань\n2 · мут\n3 · пред\n4 · нагороди\n5 · кік, бан і ранги до 4\n6 · налаштування та всі ранги','1 · no sanctions\n2 · mute\n3 · warn\n4 · awards\n5 · kick, ban, ranks up to 4\n6 · settings and all ranks')
    if(options.length&&['actions','numbers','count','seconds','confirm','first'].includes(panelAct)){
      back=key
      if(['actions','first'].includes(panelAct))body+='\n'+tr('Что делать, когда поймаю?','Що робити, коли спіймаю?','What should I do when this happens?')

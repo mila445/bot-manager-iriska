@@ -271,7 +271,7 @@ export class Engine {
    if(active&&!m.edited&&!m.sender_chat&&!m.forward_origin&&(linked||rank(this,chat,uid)||addressed(t))){
      const bare=norm(t).replace(/^(?:ириска|іриска|iriska)[, ]+/,'')
      const missing=/^(антиспам|антифлуд|антирейд|anti-spam|anti-flood|anti-raid)$/.test(bare)
-     if(missing||cmd?.cmd==='assign'&&!linked&&!cmd.n)return this.start({id,m,incomplete:bare,cmd:{cmd:'help'}})
+     if(missing||cmd?.cmd==='assign'&&!linked&&!cmd.target&&!cmd.nick)return this.start({id,m,incomplete:bare,cmd:{cmd:'help'}})
    }
    if(active&&uid&&!m.sender_chat&&(cmd||addressed(t))){
      // A command counts as a visit but must not inflate the leaderboard.
@@ -412,7 +412,7 @@ export class Engine {
      if(j.cmd?.cmd==='assign')j.name=j.m.reply_to_message.from?.first_name
      const r=j.m.reply_to_message
      j.m={...j.m,reply_to_message:{chat:{id:r.chat?.id},message_id:r.message_id,
-       from:r.from&&{id:r.from.id,first_name:r.from.first_name,is_bot:!!r.from.is_bot},sender_chat:r.sender_chat&&{id:r.sender_chat.id}}}
+       from:r.from&&{id:r.from.id,first_name:r.from.first_name,username:j.cmd?.nick&&r.from.username,is_bot:!!r.from.is_bot},sender_chat:r.sender_chat&&{id:r.sender_chat.id}}}
    }
    // Keep only IDs and flags for evidence. Telegram forwards by message_id.
    if(j.hit&&!j.type){
