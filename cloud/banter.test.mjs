@@ -43,3 +43,25 @@ live('Флирт – только создателю и только там, г�
  for(const t of ['я сейчас в твой код загляну','удалю тебя','перепишу тебя'])assert.deepEqual(affection(f.e,G,1,on,'ru',t),{},t)
  for(const t of ['сколько ты меня ждала?','соскучилась?','поболтаем?'])assert.equal(affection(f.e,G,1,on,'ru',t).flirt,true,t)
 })
+live('Ответ на её реплику продолжает разговор без имени',async f=>{
+ const {justLaugh}=await import('./banter.mjs')
+ for(const t of ['ахаха','хаха ору','😂😂','лол','пхпх 😂'])assert.ok(justLaugh(t),t)
+ for(const t of ['ахаха а почему?','нет','ну и дура','хорошо','ого','спасибо','?'])assert.ok(!justLaugh(t),t)
+ f.env.AI={};f.config({ai:null,ranks:{},flags:{rep:true}})
+ const reply=async(t,who,x={})=>{const id=f.calls.findLastIndex(x=>x.method==='sendMessage')+1,u={update_id:++f.id,message:f.msg(t,who,{reply_to_message:{message_id:id,from:{id:99,is_bot:true},chat:{id:G},text:'x'},...x})};const r=await f.run(u);if(r?.type==='talk')await f.e.run({finish:u.update_id,result:{intent:'chat',answer:'Ответ '+f.id}});await f.tick(3);return r}
+ await talk(f,'Ириска, привет','Привет',7);await f.tick(3)
+ const n=f.list('sendMessage').length
+ assert.equal(await reply('ахаха 😂',8),undefined);assert.equal(f.list('sendMessage').length,n)
+ const a=await reply('а почему так?',8);assert.equal(a.type,'talk');assert.equal(a.data.reply.author,'Iriska (you)');assert.ok(f.last().reply_parameters)
+ await f.tick(10);assert.equal((await reply('спасибо',8))?.type,'talk')
+ await f.tick(10);assert.equal((await reply('и что дальше?',9))?.type,'talk')
+ // Другой бот не втянет её в бесконечный спор, а чужие сообщения и меню не повод.
+ await f.tick(10);assert.notEqual((await reply('привет',55,{from:{id:55,is_bot:true,first_name:'Бот'}}))?.type,'talk')
+ assert.equal((await f.send('а почему?',8,{reply_to_message:{message_id:900,from:{id:99,is_bot:true},chat:{id:G},text:'🎖 Ранги'}}))?.type,undefined)
+ await f.tick(10);await f.send('Ириска, кто сегодня самый умный?',7);await f.tick(6)
+ assert.equal((await reply('а почему он?',8))?.type,'talk')
+ // Дневной запас ИИ кончился: на ответ молчим, а не повторяем «не могу».
+ f.e.stats.talk=1e6;await f.tick(10);const m=f.list('sendMessage').length
+ await reply('ау',8);assert.equal(f.list('sendMessage').length,m)
+ f.config({flags:{ask:false}});await f.tick(10);assert.equal(await reply('ну?',9),undefined)
+})

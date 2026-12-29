@@ -151,8 +151,12 @@ export async function execute(db,j){
  if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
  if(j.order)return command(ctx)
- if(j.lineage)return send(kin({...ctx,mine:creator(db,actor)}))
- if(j.ask)return respond(ctx)
+ if(j.lineage||j.ask){
+   const r=await(j.lineage?send(kin({...ctx,mine:creator(db,actor)})):respond(ctx))
+   // Запоминаем и такие ответы: на них тоже отвечают. В копилку шуток они не идут.
+   if(!j.banter&&r?.message_id){j.banter=true;said(db,chat,r.message_id,j.m?.text||'',String(j.line||j.answer||'').replace(/<[^>]*>/g,''),actor,true)}
+   return
+ }
  if(priv&&['iconInput','picture','input'].includes(cmd.cmd))return menu(ctx)
  if(priv&&(j.draft||cmd.cmd==='draft'||m.data?.startsWith('p:')))return posts(ctx)
  if(j.vision||cmd.cmd==='stickerRule')return sticker(ctx)
@@ -418,7 +422,8 @@ export async function execute(db,j){
      // Попросили наказать, а кого или на сколько – неясно: не делаем вид, что сделали.
      if(['mute','ban','kick','warns'].includes(j.result?.intent))return send(tr('Ответь на сообщение человека и напиши, например: Мут 30 реклама','Дай відповідь на повідомлення людини й напиши, наприклад: Мут 30 реклама','Reply to the person’s message, for example: Mute 30 ads'))
      if(j.result?.answer)j.result.answer=j.result.answer.replace(/\{creator\}/gi,()=>db.cfg(chat).creatorName||tr('мой создатель','мій творець','my creator'))
-     const r=await send(j.result?.answer||tr('Сейчас не могу ответить.','Зараз не можу відповісти.','I can’t answer right now.'))
+     if(!j.result?.answer&&j.replied)return
+     const r=await send(j.result?.answer||tr('Сейчас не могу ответить.','Зараз не можу відповісти.','I can’t answer right now.'),j.replied?{reply_parameters:{message_id:m.message_id,allow_sending_without_reply:true}}:{})
      if(j.result?.answer&&!j.banter){j.banter=true;said(db,chat,r?.message_id,j.asked||j.sample,j.result.answer,actor)}
      return
    }

@@ -232,7 +232,7 @@ export function learnPanel(db,c,cfg,path,b,tr,escape){
      [tr('Годятся для учёбы','Придатні для навчання','Good examples'),good],[tr('По тексту не понять','З тексту не зрозуміло','Unclear from text'),n('unsure')]].map(x=>x.join(' · ')).join('\n')+'</blockquote>\n'+
    tr('Имена, ссылки и номера скрываю. Храню 90 дней.','Імена, посилання й номери приховую. Зберігаю 90 днів.','Names, links and numbers are hidden. Kept for 90 days.')
  const talk=talkCount(db,c),chatter='\n\n<b>'+tr('Общение','Спілкування','Chatting')+'</b> · '+tr('ответов ','відповідей ','replies ')+talk.n+tr(', удачных ',', вдалих ',', liked ')+talk.liked+tr(', не зашло ',', не зайшло ',', failed ')+talk.avoid+
-   '\n'+tr('Говорю, только когда зовут по имени. Засмеялись в ответ – буду шутить похоже.','Говорю, лише коли кличуть на ім’я. Засміялися у відповідь – жартуватиму схоже.','I talk only when called by name. If people laugh, I joke like that more.')
+   '\n'+tr('Говорю, когда зовут по имени или отвечают мне. Засмеялись в ответ – буду шутить похоже.','Говорю, коли кличуть на ім’я або відповідають мені. Засміялися у відповідь – жартуватиму схоже.','I talk when called by name or replied to. If people laugh, I joke like that more.')
  const rows=act==='ask'?[[b(tr('Да, забыть всё','Так, забути все','Yes, forget everything'),'learn.wipe')],[b(tr('Отмена','Скасувати','Cancel'),'learn')]]:
    [...(sum?[[b('⚖️ '+tr('Спорные','Спірні','Disputed')+' · '+argue,'learn.argue'),b('👥 '+tr('Команда','Команда','Team'),'learn.team')]]:[]),
     [b(on?tr('⏸ Остановить учёбу','⏸ Зупинити навчання','⏸ Pause learning'):tr('▶ Учиться','▶ Вчитися','▶ Learn'),on?'learn.off':'learn.on')],

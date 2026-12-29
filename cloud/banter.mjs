@@ -1,5 +1,5 @@
 // Учится болтать: запоминает ответы, на которые засмеялись, и больше так не шутит, если не зашло.
-// Отвечает по-прежнему, только когда позвали по имени. Ответ на её реплику – лишь оценка, не повод говорить.
+// Отвечает, когда позвали по имени или ответили на её реплику. Чистый смех – только оценка.
 import {redact} from './ai.mjs'
 import {enabled} from './features.mjs'
 const now=()=>Math.floor(Date.now()/1000)
@@ -30,10 +30,12 @@ export function affection(db,c,u,cfg,lang='ru',text=''){
 const own=a=>redact(a.replace(/(^|[.!?…]\s+)(\p{Lu})/gu,(_,x,l)=>x+l.toLowerCase())).slice(0,200)
 // Разговор с этим же человеком за последние полчаса: без него она отвечала как впервые.
 export const dialog=(db,c,u)=>(db.get('banter:'+c)?.last||[]).filter(x=>x.u===u&&now()-x.at<1800).slice(-4).map(x=>({person:x.q,you:x.raw||x.a}))
-export function said(db,c,id,q,a,u){
+export const spoke=(db,c,id)=>!!db.get('banter:'+c)?.last?.some(x=>x.id===id&&now()-x.at<3600)
+export const justLaugh=t=>!t.replace(/(?<!\p{L})(?:(?:[аоэы]?[хпв]*[хпз][аоыеэхпвз]*)|лол|ору|ржу|кек|lol|lmao|haha\w*)(?!\p{L})/giu,'').replace(/[^\p{L}\p{N}?]/gu,'')
+export function said(db,c,id,q,a,u,fact){
  if(!id||!a)return
  const s=db.get('banter:'+c,{last:[],liked:[],avoid:[],n:0})
- s.last=[...s.last.filter(x=>now()-x.at<3600),{id,q:(q||'').slice(0,200),a:own(a),raw:a.slice(0,200),u,at:now()}].slice(-30);s.n++
+ s.last=[...s.last.filter(x=>now()-x.at<3600),{id,q:(q||'').slice(0,200),a:own(a),raw:a.slice(0,200),u,at:now(),...(fact?{rated:true}:{})}].slice(-30);s.n++
  db.set('banter:'+c,s)
 }
 export function reacted(db,c,id,text){

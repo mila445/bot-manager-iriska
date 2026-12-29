@@ -1,6 +1,6 @@
 import {order} from './orders.mjs'
 import {groups} from './menu.mjs'
-import {affection,tone,reacted,lineage,dialog} from './banter.mjs'
+import {affection,spoke,justLaugh,tone,reacted,lineage,dialog} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
@@ -270,6 +270,10 @@ export class Engine {
    if(cmd?.cmd==='grant'&&String(uid)!==String(this.env.OWNER_ID))return
    const active=chat<0&&working(cfg)&&plan
    const linked=m.reply_to_message
+   // Продолжают разговор ответом на её слова: имя уже не нужно. На меню, муты и карточки это не действует.
+   const replied=active&&!m.query&&!m.edited&&!m.sender_chat&&!m.forward_origin&&!m.from?.is_bot&&!addressed(t)&&!!linked&&
+     String(linked.from?.id)===String(this.env.BOT_ID)&&spoke(this,chat,linked.message_id)&&!justLaugh(t)&&permitted(this,chat,uid,{cmd:'ask'},cfg)
+   if(replied&&cmd?.cmd==='thanks')cmd=null
    const action={id,m,cmd}
    if(cmd?.life&&(!active||cmd.cmd==='thanks'&&!linked)){
      cmd=null;action.cmd=null
@@ -370,20 +374,21 @@ export class Engine {
    if(m.edited)return
    const thread=chat+':'+(m.message_thread_id||0)
    const history=(this.memory.get(thread)||[]).filter(x=>ts-x.time<120)
-   // Говорит, только если её позвали по имени, в любом месте фразы. Ответ на её сообщение – не повод.
+   // Говорит, если её позвали по имени или ответили на её реплику.
    if(named&&!permitted(this,chat,uid,{cmd:'ask'},cfg))return
-   const wish=named&&!hit&&order(t)
-   if(wish){
+   const heard=named||replied&&!hit&&!suspect(t)
+   const wish=heard&&!hit&&order(t)
+   if(wish&&(named||wish.state||wish.keys?.length)){
      if(!this.limit(w,'talk:'+uid,3))return
      action.order={...wish,c:chat};save();return this.start(action)
    }
-   action.lineage=named&&!hit&&lineage(t,creator(this,uid))||undefined
+   action.lineage=heard&&!hit&&lineage(t,creator(this,uid))||undefined
    if(action.lineage){
      if(!this.limit(w,'talk:'+uid,5))return
      action.ttl='talk';save();return this.start(action)
    }
-   const ask=named&&!hit&&question(t,cfg,m,this)
-   if(ask){
+   const ask=heard&&!hit&&question(named?t:'Ириска, '+t,cfg,m,this)
+   if(ask&&(named||!ask.personal&&!['about','hint'].includes(ask.kind))){
      if(!ask.personal&&!['about','hint'].includes(ask.kind)&&(!this.limit(w,'ask:'+uid,5)||!this.limit(w,'ask',60,20)))return
      action.ask=ask;action.ttl='talk';action.cmd={cmd:'ask'}
      action.m={chat:m.chat,from:{id:uid},message_id:m.message_id,message_thread_id:m.message_thread_id,date:m.date}
@@ -394,17 +399,17 @@ export class Engine {
      return {type:'world',data}
    }
    action.pair=pair(this,m,cfg)
-   const type=action.pair?'fight':named&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
+   const type=action.pair?'fight':heard&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg,type==='talk')
-   if(type==='talk'){delete data.examples;Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
+   if(type==='talk'){delete data.examples;action.replied=replied;if(data.reply&&String(linked?.from?.id)===String(this.env.BOT_ID))data.reply.author='Iriska (you)';Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
    if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID))reacted(this,chat,linked.message_id,t)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
    for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)
    if(!type)return
    if(type==='mod'&&m.reply_to_message&&m.reply_to_message.from?.is_bot&&hidden)return
    // С создателем болтает почти без пауз: молчание в ответ выглядело как холодность.
-   if(type==='talk'&&(!this.limit(w,'talk:'+uid,creator(this,uid)?5:30)||!this.limit(w,'talk',60,5)))return
+   if(type==='talk'&&(!this.limit(w,'talk:'+uid,creator(this,uid)?5:replied?8:30)||!this.limit(w,'talk',60,replied?12:5)))return
    if(type==='mod'&&!hit){
      if(ts-(w.quiet[actor]||0)<30)return
      w.quiet[actor]=ts
@@ -421,7 +426,7 @@ export class Engine {
  async requestAI(action,data){
    const chat=action.m.chat.id,type=action.type,ts=now()
    if(type==='fight'&&!this.env.AI)return this.start(action)
-   if(!reserve(this.stats,chat,type,data,this.env.CHAT_COUNT))return this.start(action)
+   if(!reserve(this.stats,chat,type,data,this.env.CHAT_COUNT))return action.replied?undefined:this.start(action)
    this.set('day',this.stats)
    action.waiting=type;this.persist(action,9);await this.schedule(ts+9)
    return {type,data}
