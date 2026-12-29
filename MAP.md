@@ -63,7 +63,7 @@
 
 ## Сервер
 
-Cloudflare Worker `bot-manager-iriska`, собирается из ветки `feature/iriska-cloudflare`. Автовыкладка выключена: код в ветке ещё не значит, что он на сервере. Секреты лежат только в Cloudflare: `BOT_TOKEN`, `BOT_ID`, `BOT_USERNAME`, `OWNER_ID`, `WEBHOOK_SECRET`.
+Cloudflare Worker `bot-manager-iriska`, собирается из ветки `feature/iriska-cloudflare`. Обычный коммит ничего не выкладывает. Выкладка начинается, когда в коммите меняется `release.txt`: Cloudflare прогоняет `cloud/*.test.mjs` и выкладывает, только если всё зелёное. Секреты лежат только в Cloudflare: `BOT_TOKEN`, `BOT_ID`, `BOT_USERNAME`, `OWNER_ID`, `WEBHOOK_SECRET`.
 
 ## Версия 0.6
 
