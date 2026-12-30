@@ -98,3 +98,21 @@ live('Новый вид событий: связь обновляется сам
  for(let i=0;i<3;i++){const m=f.msg('привет',7);await f.e.run({update:{update_id:m.message_id,message:m},url:'https://x.workers.dev/telegram'});await f.tick(2)}
  const h=f.list('setWebhook');assert.equal(h.length,1);assert.ok(h[0].allowed_updates.includes('message_reaction'));assert.equal(f.list('sendMessage').length,0)
 })
+live('Кто владелец: называет настоящего, без тега, анонима не выдаёт',async f=>{
+ const {lineage}=await import('./banter.mjs')
+ for(const t of ['Ириска, кто владелец?','Ириска, кто тут главный?','Ириска кто хозяин чата','Іриско, хто власник?','Ириска, кто владелец чата','Iriska, who is the owner?'])assert.equal(lineage(t,false),'owner',t)
+ for(const t of ['Ириска, кто сегодня самый умный?','Ириска, кто главный красавчик?','Ириска, кто босс этой качалки по пятницам и средам'])assert.equal(lineage(t,false),null,t)
+ let anon=false;f.handle=m=>m==='getChatAdministrators'?{ok:true,result:[{status:'creator',is_anonymous:anon,user:{id:1,first_name:'Тест'}}]}:undefined
+ await f.send('Ириска, кто владелец?',20);await f.tick(3);assert.match(f.last().text,/Тест/);assert.ok(!f.last().parse_mode)
+ await f.tick(20);await f.send('Ириска, кто владелец?',1);await f.tick(3);assert.match(f.last().text,/^Ты/)
+ anon=true;await f.tick(400);await f.send('Ириска, кто владелец?',21);await f.tick(3);assert.doesNotMatch(f.last().text,/Тест/)
+})
+live('Создатель выбирает, как его называть, остальным нельзя',async f=>{
+ const {renamed}=await import('./banter.mjs')
+ for(const [t,n] of [['Ириска, называй меня Лёвой','Лёва'],['Ириска, зови меня Лёва','Лёва'],['Ириска, называй меня просто Олегом','Олег'],['Ириска, называй меня Сергей','Сергей'],['Іриско, клич мене Богдан','Богдан'],['Ириска, называй меня Колей','Коля'],['Ириска, как меня зовут?',undefined],['Ириска, зови меня если что случится в этом чате',undefined]])assert.equal(renamed(t),n,t)
+ f.config({ai:null,creatorName:'Аккаунт'});f.handle=m=>m==='getChatAdministrators'?{ok:true,result:[{status:'creator',user:{id:1,first_name:'Аккаунт'}}]}:undefined
+ await f.send('Ириска, называй меня Лёвой',20);await f.tick(3);assert.equal(f.e.get('creatorAs')??null,null);await f.tick(30)
+ await f.send('Ириска, называй меня Лёвой',1);await f.tick(3);assert.match(f.last().text,/ты – Лёва/)
+ await f.send('Ириска, кто тебя создал?',21);await f.tick(3);assert.match(f.last().text,/Лёва/);assert.doesNotMatch(f.last().text,/Аккаунт/)
+ await f.tick(20);await f.send('Ириска, кто владелец?',22);await f.tick(3);assert.match(f.last().text,/Лёва/)
+})

@@ -1,5 +1,6 @@
 import {command,carryOut} from './orders.mjs'
-import {said,kin} from './banter.mjs'
+import {propose,fulfil} from './intents.mjs'
+import {host,said,kin,creatorCall} from './banter.mjs'
 import {learn,unlearn} from './lessons.mjs'
 import {assist} from './manual.mjs'
 import {processWave,waveButton} from './wave.mjs'
@@ -153,9 +154,13 @@ export async function execute(db,j){
  if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
  if(j.order)return command(ctx)
+ if(j.wish)return propose(ctx)
+ if(j.renamed)return send(tr('Запомнила: ты – ','Запам’ятала: ти – ','Got it: you are ')+j.renamed+tr('. Всем так и скажу.','. Усім так і скажу.','. That is what I will tell everyone.'))
+ if(j.unable)return send(tr('Такого пока не умею. Что умею: напиши «Команды».','Такого поки не вмію. Що вмію: напиши «Команди».','I cannot do that yet. Write “Commands” to see what I can.'))
+ if(j.off)return send(tr('Этот раздел выключен. Скажи «Ириска, включи …», и покажу.','Цей розділ вимкнено. Скажи «Іриско, увімкни …», і покажу.','That section is off. Tell me to turn it on first.'))
  if(j.heart)return call('setMessageReaction',{chat_id:chat,message_id:m.message_id,reaction:[{type:'emoji',emoji:j.heart}]})
  if(j.lineage||j.ask){
-   const r=await(j.lineage?send(kin({...ctx,mine:creator(db,actor)})):respond(ctx))
+   const r=await(j.lineage==='owner'?host(ctx):j.lineage?send(kin({...ctx,mine:creator(db,actor)})):respond(ctx))
    // Запоминаем и такие ответы: на них тоже отвечают. В копилку шуток они не идут.
    if(!j.banter&&r?.message_id){j.banter=true;said(db,chat,r.message_id,j.m?.text||'',String(j.line||j.answer||'').replace(/<[^>]*>/g,''),actor,true)}
    return
@@ -420,11 +425,15 @@ export async function execute(db,j){
  if(j.hit)return review(j.hit)
  const arg=cmd.arg||''
  if(j.type==='talk'){
-   const proposal=proposed(m.text,j.result?.intent)
+   const asks=proposed(m.text,j.result?.intent),punish=['mute','ban','kick'].includes(j.result?.intent)
+   // Словами командует только владелец. Команде остаются точные команды по рангу, участникам – ничего.
+   if(punish&&rank(db,chat,actor)!==6)return send(rank(db,chat,actor)>0?tr('Приказы словами слушаю только от владельца. Тебе – командой: ответь на сообщение и напиши «Мут 30 реклама».','Накази словами слухаю лише від власника. Тобі – командою: дай відповідь на повідомлення й напиши «Мут 30 реклама».','Plain-word orders are for the owner only. Use a command: reply with “Mute 30 ads”.'):
+     tr('Командовать мной может только владелец. Но смелость засчитана.','Командувати мною може лише власник. Але сміливість зараховано.','Only the owner gives me orders. Points for courage, though.'))
+   const proposal=asks
    if(!proposal){
      // Попросили наказать, а кого или на сколько – неясно: не делаем вид, что сделали.
      if(['mute','ban','kick','warns'].includes(j.result?.intent))return send(tr('Ответь на сообщение человека и напиши, например: Мут 30 реклама','Дай відповідь на повідомлення людини й напиши, наприклад: Мут 30 реклама','Reply to the person’s message, for example: Mute 30 ads'))
-     if(j.result?.answer)j.result.answer=j.result.answer.replace(/\{creator\}/gi,()=>db.cfg(chat).creatorName||tr('мой создатель','мій творець','my creator'))
+     if(j.result?.answer)j.result.answer=j.result.answer.replace(/\{creator\}/gi,()=>creatorCall(db,chat)||tr('мой создатель','мій творець','my creator'))
      if(j.spent){
        const next=new Date();next.setUTCHours(24,0,0,0)
        const at=next.toLocaleTimeString('ru',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'})
@@ -444,6 +453,7 @@ export async function execute(db,j){
       item.actor&&actor!==item.actor||item.pair&&!item.pair.includes(actor)||item.claim&&item.claim!==j.id)return ack('Недоступно')
    if(!item.pair&&!enabled(db.cfg(item.task?.c||chat),item.section))return ack('⏳')
    if(item.order)return carryOut(ctx,item,op,k)
+   if(item.wish)return fulfil(ctx,item,op,k)
    if(item.eraseBook)return updateBook(ctx,item,op,k)
    if(item.life)return life(ctx,item,op,k)
    if(item.inactive)return inactive(ctx,item,op,k)

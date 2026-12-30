@@ -4,8 +4,9 @@ import {catalogue} from './manual.mjs'
 import {parse,dict} from './rules.mjs'
 import {commands} from './access.mjs'
 import {question,addressed} from './ask.mjs'
+import {wanted} from './intents.mjs'
 import {order} from './orders.mjs'
-import {lineage} from './banter.mjs'
+import {lineage,renamed} from './banter.mjs'
 import {proposed} from './ai.mjs'
 import {lookup} from './manual.mjs'
 const full={adult:true,flags:{rp:true}}
@@ -13,8 +14,9 @@ for(const i of [0,1,2])live('Список команд полный и рабо�
  const tr=(...x)=>x[i],seen=new Set(),pick=s=>s.split('|')[i].replaceAll('¦','|')
  for(const {parts} of book)for(const [key,lines] of Object.entries(parts))for(const [ex,info,,rule] of lines){
    assert.equal(ex.split('|').length,3,ex);assert.equal(info.split('|').length,3,info)
-   const text=pick(ex),cmd=parse(text)
-   if(key==='ask')assert.ok(addressed(text)&&(question(text,{},{chat:{id:f.chat},from:{id:1},reply_to_message:{from:{id:5,first_name:'Лис'}}},f.e)||lineage(text)||/дела|справи|how are/.test(text)),text)
+   const text=pick(ex),cmd=parse(text)||parse(wanted(text)||'')
+   if(renamed(text))assert.equal(rule,'owner')
+   else if(key==='ask')assert.ok(addressed(text)&&(question(text,{},{chat:{id:f.chat},from:{id:1},reply_to_message:{from:{id:5,first_name:'Лис'}}},f.e)||lineage(text)||/дела|справи|how are/.test(text)),text)
    else if(key==='orders')assert.ok(order(text)||proposed(text,'mute'),text)
    else if(key==='help')assert.ok(lookup(text),text)
    else{

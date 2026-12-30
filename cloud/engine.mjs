@@ -1,6 +1,7 @@
 import {order} from './orders.mjs'
 import {groups} from './menu.mjs'
-import {affection,heart,thumbs,overheard,spoke,justLaugh,tone,reacted,lineage,dialog} from './banter.mjs'
+import {pursue,wanted} from './intents.mjs'
+import {renamed,affection,heart,thumbs,overheard,spoke,justLaugh,tone,reacted,lineage,dialog} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
@@ -134,6 +135,7 @@ export class Engine {
        if(job.waiting==='world'){
          job.result=x.result;cacheWorld(this,job,x.result)
        }else job.result=parseAI(job.waiting,x.result)
+       if(job.waiting==='talk')pursue(this,job)
        delete job.waiting
        this.persist(job)
        return await this.work(job)
@@ -251,6 +253,13 @@ export class Engine {
    if(parsed?.adult&&(m.forward_origin||m.sender_chat||!m.text))return
    const query=m.query
    let cmd=!m.edited&&!m.sender_chat&&!m.forward_origin&&(m.text||m.photo&&parsed?.book)&&parsed
+   if(!cmd&&!query&&!m.edited&&!m.sender_chat&&!m.forward_origin&&creator(this,uid)&&(chat===uid||addressed(t))){
+     const n=renamed(t);if(n){this.set('creatorAs',n);return this.start({id,m,renamed:n})}
+   }
+   // «Покажи админов», «скинь правила» – то же, что сама команда.
+   if(!cmd&&!m.edited&&!m.sender_chat&&!m.forward_origin&&!query&&chat<0&&addressed(t)){
+     const same=wanted(t);if(same&&same!=='state')cmd=parse(same,this.env.BOT_USERNAME)
+   }
    if(chat===uid&&String(uid)===String(this.env.OWNER_ID)&&!m.edited&&!query&&!m.forward_origin&&
       !['menu','start'].includes(cmd?.cmd)&&this.get('iconInput')?.end>ts)return this.start({id,m,cmd:{cmd:'iconInput'}})
    if(chat===uid&&!m.edited&&!query&&!m.chat_shared&&!['menu','start'].includes(cmd?.cmd)&&this.get('draft:'+uid)?.end>ts&&this.get('menu:'+uid)?.post)return this.start({id,m,cmd:{cmd:'draft'}})
@@ -411,7 +420,7 @@ export class Engine {
    const type=action.pair?'fight':heard&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg,type==='talk')
-   if(type==='talk'){delete data.examples;action.replied=replied;if(data.reply&&String(linked?.from?.id)===String(this.env.BOT_ID))data.reply.author='Iriska (you)';Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
+   if(type==='talk'){delete data.examples;if(rank(this,chat,uid,cfg)===6)data.boss=action.boss=true;action.replied=replied;if(data.reply&&String(linked?.from?.id)===String(this.env.BOT_ID))data.reply.author='Iriska (you)';Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
    if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID)){
      reacted(this,chat,linked.message_id,t)
      if(!hit&&active&&uid&&!m.from.is_bot&&justLaugh(t)&&spoke(this,chat,linked.message_id)&&permitted(this,chat,uid,{cmd:'ask'},cfg)&&this.limit(w,'heart',20)){

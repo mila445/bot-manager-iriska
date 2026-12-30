@@ -6,6 +6,7 @@ import {toggle} from './filters.mjs'
 import {mode} from './danger.mjs'
 import {rank} from './ranks.mjs'
 import {escape} from './person.mjs'
+import {wanted} from './intents.mjs'
 const w=s=>new RegExp('(?<!\\p{L})(?:'+s+')','iu')
 const targets=[['adult',/18\s*(?:\+|плюс)|(?<!\p{L})(?:пошл|взросл|дорос)/iu],['words',w('запретн|заборонен|плохие слова')],['spam',w('анти-?спам|спам')],['flood',w('анти-?флуд|флуд')],['raid',w('анти-?рейд|рейд')],
  ['links',w('ссыл|посилан|линк|link')],['forwards',w('пересыл|переслан|пересил|форвард|репост')],['abuse',w('оскорбл|образи|образ(?!\\p{L})')],['ai',w('ии(?!\\p{L})|ші(?!\\p{L})|аи(?!\\p{L})|искусственн|штучн|ai(?!\\p{L})')],
@@ -20,7 +21,7 @@ const verb=/^(включи|вруби|активируй|запусти|увім
 const state=/^(?:что|що|what).{0,12}(?:включен|увімкнен|ввімкнен|выключен|вимкнен|enabled|is on)|^(?:покажи|какие|які) (?:настройки|налаштування)/iu
 export function order(text){
  const t=String(text||'').slice(0,160).replace(lead,'').trim()
- if(state.test(t))return {state:true}
+ if(state.test(t)||wanted(t)==='state')return {state:true}
  const v=t.match(verb)?.[1].toLowerCase()
  if(!v)return
  const rest=t.slice(v.length),keys=[...new Set(targets.filter(([,re])=>re.test(rest)).map(([k])=>k))]
@@ -54,7 +55,12 @@ export async function command(ctx){
  if(rank(db,c,actor)!==6)return send(tr('Кнопками тут командует владелец. А ты командуй чайником.','Кнопками тут командує власник. А ти командуй чайником.','Only the owner runs my buttons. You can run the kettle.'))
  const list=k=>(status(cfg,k)?'✅ ':'○ ')+title(k,tr)
  const usable=orderKeys.filter(k=>!fixed.includes(k))
- if(state)return send('<b>'+escape(cfg.title||tr('Настройки','Налаштування','Settings'))+'</b>\n<blockquote expandable>'+usable.map(list).join('\n')+'</blockquote>',{parse_mode:'HTML'})
+ if(state){
+   const on=usable.filter(k=>status(cfg,k)),off=usable.filter(k=>!status(cfg,k)),block=l=>'<blockquote expandable>'+l.map(list).join('\n')+'</blockquote>'
+   return send('<b>'+escape(cfg.title||tr('Настройки','Налаштування','Settings'))+'</b>\n'+tr('Включено','Увімкнено','On')+' · '+on.length+(on.length?'\n'+block(on):'')+'\n'+tr('Выключено','Вимкнено','Off')+' · '+off.length+(off.length?'\n'+block(off):'')+
+     '\n'+tr('Скажи «выключи …» или «включи …», и я сделаю.','Скажи «вимкни …» або «увімкни …», і я зроблю.','Say “turn off …” or “turn on …” and I will do it.'),
+     {parse_mode:'HTML',reply_markup:{inline_keyboard:[[{text:tr('⚙️ Открыть настройки','⚙️ Відкрити налаштування','⚙️ Open settings'),url:'https://t.me/'+ctx.env.BOT_USERNAME+'?start=chat_'+Math.abs(c)}]]}})
+ }
  if(!keys.length)return send(all?tr('Всё разом не трону, это опасно. Скажи, что именно: «выключи тревоги и ИИ».','Все разом не чіпатиму, це небезпечно. Скажи, що саме: «вимкни тривоги і ШІ».','I will not switch everything at once. Name it: “turn off links and AI”.'):
    tr('Не поняла, что именно. Умею: ','Не зрозуміла, що саме. Умію: ','I did not get what exactly. I can switch: ')+usable.map(k=>title(k,tr).replace(/^\S+\s/,'')).join(', '))
  const menu=keys.filter(k=>fixed.includes(k)),work=keys.filter(k=>!fixed.includes(k)&&status(cfg,k)!==on),same=keys.filter(k=>!fixed.includes(k)&&status(cfg,k)===on)
