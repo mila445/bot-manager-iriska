@@ -108,6 +108,8 @@ export async function execute(db,j){
     ...(c===chat&&m.message_thread_id?{message_thread_id:m.message_thread_id}:{}),...extra})
  if(j.url&&developer){
    await call('setWebhook',{url:j.url,allowed_updates:updates,secret_token:env.WEBHOOK_SECRET,drop_pending_updates:false})
+   db.set('hook',updates.join())
+   if(j.quiet)return
    return send(tr('Связь обновлена','Зв’язок оновлено','Connection refreshed'))
  }
  const ack=text=>call('answerCallbackQuery',{callback_query_id:m.query,text})
@@ -151,6 +153,7 @@ export async function execute(db,j){
  if(cmd.life||j.finishDraw)return life(ctx)
  if(j.inactive||chat<0&&['inactive','prune'].includes(cmd.cmd))return inactive(ctx)
  if(j.order)return command(ctx)
+ if(j.heart)return call('setMessageReaction',{chat_id:chat,message_id:m.message_id,reaction:[{type:'emoji',emoji:j.heart}]})
  if(j.lineage||j.ask){
    const r=await(j.lineage?send(kin({...ctx,mine:creator(db,actor)})):respond(ctx))
    // Запоминаем и такие ответы: на них тоже отвечают. В копилку шуток они не идут.

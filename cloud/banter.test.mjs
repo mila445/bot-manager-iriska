@@ -84,3 +84,17 @@ live('Смех без ответа засчитывается, чужой раз
  for(const t of ['ПХПХПХ','хахаха ну ты даёшь','ахпхаха','ору','орнула 😂']){const n=liked();await joke();await f.send(t,7);assert.equal(liked(),n+1,t)}
  const was=liked();await joke();await f.send('ха, не смешно',7);await f.send('оракул хахалей не любит',7);assert.equal(liked(),was)
 })
+live('Реакции: чужие не пишем, свои засчитываем, на смех ставит сердечко',async f=>{
+ f.env.AI={};f.config({ai:null});await talk(f,'Ириска, пошути','Кот взял ипотеку',7)
+ const id=f.calls.findLastIndex(x=>x.method==='sendMessage')+1,put=(message_id,emoji)=>f.run({update_id:++f.id,message_reaction:{chat:{id:G},message_id,user:{id:8,is_bot:false},old_reaction:[],new_reaction:[{type:'emoji',emoji}]}})
+ const w=f.stats.write;await put(12345,'🔥');assert.ok(f.stats.write-w<=1)
+ await put(id,'🤔');assert.equal(f.e.get('banter:'+G).liked.length,0)
+ await put(id,'🤣');await put(id,'🔥');assert.equal(f.e.get('banter:'+G).liked.length,1)
+ await f.tick(70);await talk(f,'Ириска, ещё','Борщ уволился',7);await put(f.calls.findLastIndex(x=>x.method==='sendMessage')+1,'👎');assert.equal(f.e.get('banter:'+G).avoid.length,1)
+ const n=f.list('sendMessage').length;await react(f,'ахахаха');await f.tick(2)
+ assert.equal(f.list('sendMessage').length,n);assert.equal(f.list('setMessageReaction').length,1)
+})
+live('Новый вид событий: связь обновляется сама и один раз',async f=>{
+ for(let i=0;i<3;i++){const m=f.msg('привет',7);await f.e.run({update:{update_id:m.message_id,message:m},url:'https://x.workers.dev/telegram'});await f.tick(2)}
+ const h=f.list('setWebhook');assert.equal(h.length,1);assert.ok(h[0].allowed_updates.includes('message_reaction'));assert.equal(f.list('sendMessage').length,0)
+})

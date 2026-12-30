@@ -1,13 +1,13 @@
 import {order} from './orders.mjs'
 import {groups} from './menu.mjs'
-import {affection,overheard,spoke,justLaugh,tone,reacted,lineage,dialog} from './banter.mjs'
+import {affection,heart,thumbs,overheard,spoke,justLaugh,tone,reacted,lineage,dialog} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
 import {request} from './odds.mjs'
 import {mode} from './danger.mjs'
 import {collect} from './rulebook.mjs'
-import {permitted} from './features.mjs'
+import {permitted,updates} from './features.mjs'
 import {creator,rank} from './ranks.mjs'
 import {initPeople,joined} from './activity.mjs'
 import {addressed,question,rememberWriter,flushWriters,prepare,cacheWorld} from './ask.mjs'
@@ -166,7 +166,16 @@ export class Engine {
    }
  }
  async accept(u,url){
+   // Реакций в большом чате тысячи, поэтому чужие отбрасываем сразу и без записи.
+   if(u.message_reaction)return thumbs(this,u.message_reaction)
    const id=u.update_id,m=message(u),q=u.pre_checkout_query
+   // Появился новый вид событий – сами просим Телеграм его присылать, владельцу ничего нажимать не надо.
+   const hook=updates.join()
+   if(url&&this.env.OWNER_ID&&this.get('hook')!==hook&&now()-this.get('hookTry',0)>3600){
+     this.set('hookTry',now())
+     const self={id:Number(this.env.OWNER_ID)}
+     await this.start({id:-9100000000000-id,m:{chat:{...self,type:'private'},from:self,date:now()},url,quiet:true})
+   }
    if(this.exec('SELECT id FROM done WHERE id=? UNION ALL SELECT id FROM jobs WHERE id=?',id,id).length)return
    if(u.my_chat_member){
      const {chat,from,old_chat_member:old,new_chat_member:next}=u.my_chat_member
@@ -403,8 +412,12 @@ export class Engine {
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg,type==='talk')
    if(type==='talk'){delete data.examples;action.replied=replied;if(data.reply&&String(linked?.from?.id)===String(this.env.BOT_ID))data.reply.author='Iriska (you)';Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
-   if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID))reacted(this,chat,linked.message_id,t)
-   else if(!named&&t&&!linked)overheard(this,chat,uid,t,history)
+   if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID)){
+     reacted(this,chat,linked.message_id,t)
+     if(!hit&&active&&uid&&!m.from.is_bot&&justLaugh(t)&&spoke(this,chat,linked.message_id)&&permitted(this,chat,uid,{cmd:'ask'},cfg)&&this.limit(w,'heart',20)){
+       save();return this.start({id,m:{chat:m.chat,from:{id:uid},message_id:m.message_id,date:m.date},heart:heart()})
+     }
+   }else if(!named&&t&&!linked)overheard(this,chat,uid,t,history)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
    for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)
    if(!type)return

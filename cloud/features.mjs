@@ -1,4 +1,4 @@
-export const updates=['message','edited_message','my_chat_member','callback_query','chat_member','pre_checkout_query']
+export const updates=['message','edited_message','my_chat_member','callback_query','chat_member','pre_checkout_query','message_reaction']
 export const delays={notice:15,welcome:120,reply:120,menu:300,talk:600,play:900,penalty:3600}
 import {features} from './guide.mjs'
 export {features,details} from './guide.mjs'

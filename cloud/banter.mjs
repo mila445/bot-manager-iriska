@@ -58,6 +58,17 @@ export function overheard(db,c,u,text,history){
  const partner=last.some(y=>y.u===u&&now()-y.at<600),apart=history.some(h=>h.time>x.at&&h.msg.from?.id!==u&&!laugh.test(h.msg.text||''))
  if(partner||!apart)reacted(db,c,x.id,text,1)
 }
+const liked=['👍','❤','❤️','🔥','🥰','👏','😁','🤣','🎉','🤩','💯','⚡','🏆','💋','😍','😘','🤗','😈','💘','🫡','🆒','❤‍🔥','❤️‍🔥','😂']
+const disliked=['👎','🤮','💩','🥱','🤬','🖕','🤡']
+export function thumbs(db,r){
+ const c=r?.chat?.id,item=db.get('banter:'+c)?.last?.find(x=>x.id===r.message_id)
+ if(!item||item.rated||r.user?.is_bot)return
+ const fresh=(r.new_reaction||[]).map(x=>x.emoji).filter(x=>x&&!(r.old_reaction||[]).some(y=>y.emoji===x))
+ const score=fresh.some(x=>disliked.includes(x))?-1:fresh.some(x=>liked.includes(x))?1:0
+ if(score)reacted(db,c,r.message_id,'',score)
+}
+// Засмеялись ей в ответ: словами не отвечает, но сердечко ставит, иначе похоже на пустоту.
+export const heart=()=>['❤','🔥','😁','🥰','😘','🤗'][Math.floor(Math.random()*6)]
 export const talkCount=(db,c)=>{const s=db.get('banter:'+c);return s?{n:s.n,liked:s.liked.length,avoid:s.avoid.length}:{n:0,liked:0,avoid:0}}
 // Кто создатель – отвечает код, а не ИИ: модель иногда подыгрывала самозванцам.
 const who=/(?:кто|хто|who).{0,20}(?:тебя|тебе|твой|твоя|твій|you|your).{0,20}(?:созда|сдела|придума|написа|створ|зроби|вигада|творец|творець|автор|папа|тато|батько|хозяин|господар|made|creat|father)|(?:кто|хто) (?:твой |твій )?(?:создатель|творец|творець)/iu
