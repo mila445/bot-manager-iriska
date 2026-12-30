@@ -38,15 +38,25 @@ export function said(db,c,id,q,a,u,fact){
  s.last=[...s.last.filter(x=>now()-x.at<3600),{id,q:(q||'').slice(0,200),a:own(a),raw:a.slice(0,200),u,at:now(),...(fact?{rated:true}:{})}].slice(-30);s.n++
  db.set('banter:'+c,s)
 }
-export function reacted(db,c,id,text){
+export function reacted(db,c,id,text,sure){
  const s=db.get('banter:'+c),i=s?.last.findIndex(x=>x.id===id&&!x.rated)??-1
  if(i<0||!on(db.cfg(c)))return
- const score=bad.test(text)?-1:good.test(text)?1:0
+ const score=sure||(bad.test(text)?-1:good.test(text)||laugh.test(text)?1:0)
  if(!score)return
  const {q,a}=s.last[i];s.last[i].rated=true
  if(score>0)s.liked=[...s.liked,{q:redact(q),a}].slice(-40)
  else s.avoid=[...s.avoid,a.slice(0,120)].slice(-15)
  db.set('banter:'+c,s)
+}
+// Люди чаще просто пишут «ахаха», не отвечая ей. Засчитываем, если смех явно про её шутку:
+// прошло до 25 секунд и смеётся её собеседник – или после шутки никто ничего другого не написал.
+const laugh=/(?:(?<!\p{L})(?:(?=[^\s]*(?:х[аыеи]х|хпх|пхп|за[зх]а))[ахзыеипвоэ]{3,}|ору+|орнул[аи]?|ржу|ржач|ржака|лол|кек|lol|lmao|(?:ha){2,}h?)(?!\p{L})|[😂🤣😹😆💀])/iu
+export function overheard(db,c,u,text,history){
+ if(text.length>60||!laugh.test(text)||bad.test(text))return
+ const last=db.get('banter:'+c)?.last||[],x=last.at(-1)
+ if(!x||x.rated||now()-x.at>25)return
+ const partner=last.some(y=>y.u===u&&now()-y.at<600),apart=history.some(h=>h.time>x.at&&h.msg.from?.id!==u&&!laugh.test(h.msg.text||''))
+ if(partner||!apart)reacted(db,c,x.id,text,1)
 }
 export const talkCount=(db,c)=>{const s=db.get('banter:'+c);return s?{n:s.n,liked:s.liked.length,avoid:s.avoid.length}:{n:0,liked:0,avoid:0}}
 // Кто создатель – отвечает код, а не ИИ: модель иногда подыгрывала самозванцам.

@@ -1,6 +1,6 @@
 import {order} from './orders.mjs'
 import {groups} from './menu.mjs'
-import {affection,spoke,justLaugh,tone,reacted,lineage,dialog} from './banter.mjs'
+import {affection,overheard,spoke,justLaugh,tone,reacted,lineage,dialog} from './banter.mjs'
 import {lookup} from './manual.mjs'
 import {watch,arrivals,raiding} from './wave.mjs'
 import {overdue,spared,queueLate,batchLate} from './late.mjs'
@@ -404,6 +404,7 @@ export class Engine {
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg,type==='talk')
    if(type==='talk'){delete data.examples;action.replied=replied;if(data.reply&&String(linked?.from?.id)===String(this.env.BOT_ID))data.reply.author='Iriska (you)';Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
    if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID))reacted(this,chat,linked.message_id,t)
+   else if(!named&&t&&!linked)overheard(this,chat,uid,t,history)
    this.memory.set(thread,[...history.slice(-5),{time:ts,msg:{text:t.slice(0,400),from:m.from,entities:m.entities}}])
    for(const [k,v] of this.memory)if(ts-v.at(-1).time>=120)this.memory.delete(k)
    if(!type)return

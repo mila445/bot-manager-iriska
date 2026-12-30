@@ -74,3 +74,13 @@ live('Дневного запаса хватает на сотни ответо�
  assert.ok(n>150,String(n));let mine=0;while(reserve(s,1,'talk',{...data,creator:true,flirt:true}))mine++
  assert.ok(mine>40,String(mine));assert.ok(caps.mod+caps.talk+2000<=10000)
 })
+live('Смех без ответа засчитывается, чужой разговор – нет',async f=>{
+ f.env.AI={};f.config({ai:null});const liked=()=>f.e.get('banter:'+G).liked.length,joke=async()=>{await f.tick(70);await talk(f,'Ириска, пошути','Кот взял ипотеку',7)}
+ await joke();await f.send('ахахах',7);assert.equal(liked(),1);await f.send('ахахах',8);assert.equal(liked(),1)
+ await joke();await f.send('😂😂',30);assert.equal(liked(),2)
+ await joke();await f.tick(2);await f.send('а я вчера упал с лестницы',31);await f.tick(1);await f.send('ахахах',32);assert.equal(liked(),2);await f.send('ору',7);assert.equal(liked(),3)
+ await joke();await f.send('ахахах',33,{reply_to_message:f.msg('x',31)});assert.equal(liked(),3)
+ await f.tick(30);await f.send('ахахах',7);assert.equal(liked(),3)
+ for(const t of ['ПХПХПХ','хахаха ну ты даёшь','ахпхаха','ору','орнула 😂']){const n=liked();await joke();await f.send(t,7);assert.equal(liked(),n+1,t)}
+ const was=liked();await joke();await f.send('ха, не смешно',7);await f.send('оракул хахалей не любит',7);assert.equal(liked(),was)
+})
