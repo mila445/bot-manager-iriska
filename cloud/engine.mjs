@@ -20,6 +20,7 @@ import {count,flushTop,checkpoint} from './top.mjs'
 import {register} from './reports.mjs'
 import {remember,blocked,flushMedia} from './clean.mjs'
 import {gather,departed} from './welcome.mjs'
+import {returned} from './absent.mjs'
 import {delays,enabled} from './features.mjs'
 import {parse,norm,detect,splitLegacyWords} from './rules.mjs'
 import {snapshot,tidy,dump,ponder,judged,seen} from './lessons.mjs'
@@ -117,6 +118,7 @@ export class Engine {
      }
      tidy(this)
      this.exec("DELETE FROM state WHERE (k LIKE 'report:%' AND json_extract(v,'$.end')<?) OR (k LIKE 'reports:%' AND json_extract(v,'$[#-1]')<?)",now(),now()-3600)
+     this.exec("DELETE FROM state WHERE k LIKE 'owe:%' AND json_extract(v,'$.end')<?",now())
      this.exec("DELETE FROM state WHERE k LIKE 'fight:%' AND json_extract(v,'$.end')<?",now())
      this.exec("DELETE FROM state WHERE (k LIKE 'draft:%' OR k LIKE 'published:%' OR k LIKE 'input:%') AND json_extract(v,'$.end')<?",now())
      this.exec("DELETE FROM state WHERE k LIKE 'dump:%' AND json_extract(v,'$.end')<?",now())
@@ -352,6 +354,7 @@ export class Engine {
    for(const u of m.new_chat_members||[])if(!u.is_bot){
      w.fresh[u.id]=ts
      joined(this,chat,u.id,m.date)
+     await returned(this,id,m,u)
    }
    if(t&&minor(t)){
      if(mode(cfg)==='off')return

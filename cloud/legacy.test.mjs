@@ -23,7 +23,7 @@ for(const [op,method] of Object.entries({'Мут 2ч':'restrictChatMember','Ба
   check('status_matrix '+op+status,async f=>{
     f.status.set(2,{status,is_member:true})
     await f.reply(op)
-    count(f,method,['member','restricted'].includes(status)||status==='left'&&op.startsWith('Бан')?1:0)
+    count(f,method,['member','restricted'].includes(status)||status==='left'&&op!=='Кик'?1:0)
   })
  }
 }

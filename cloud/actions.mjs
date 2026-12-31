@@ -19,6 +19,7 @@ import {profile} from './profile.mjs'
 import {record} from './activity.mjs'
 import {listText,beginWarning,changeWarning,completeWarning,warningText,warningCard,warningButton} from './warnings.mjs'
 import {respond,rememberWriter} from './ask.mjs'
+import {owe,settle,collect} from './absent.mjs'
 import {callStaff,decide} from './calls.mjs'
 import {muteEnd,bufferNote,flushNotes,bind,moveLog,linkProblem,origin,working,kyiv,journal,entry,identity} from './journal.mjs'
 import {posts} from './posts.mjs'
@@ -41,6 +42,8 @@ const button=(text,callback_data)=>({text,callback_data})
 const keyboard=(...inline_keyboard)=>({reply_markup:{inline_keyboard}})
 const choose=(lang,ru,uk,en)=>lang==='uk'?uk:lang==='en'?en:ru
 const present=a=>a.status==='member'||a.status==='restricted'&&a.is_member
+// Вышел сам, не забанен: наказание ему всё равно выдаём.
+const away=a=>a.status==='left'||a.status==='restricted'&&!a.is_member
 const safe=n=>Number.isSafeInteger(+n)&&+n>0
 const names=Object.values(labels)
 const actions={mute:['Мут','Мут','Mute'],warn:['Варн','Попередження','Warning'],kick:['Кик','Кік','Kick'],ban:['Бан','Бан','Ban'],delete:['Удаление','Видалення','Deletion'],unwarn:['Пред снят','Пред знято','Warning removed'],unmute:['Размут','Мут знято','Unmuted'],unban:['Разбан','Бан знято','Unbanned']}
@@ -65,7 +68,7 @@ function api(db,j){
      if(r.error_code===429)throw {retry:Math.max(1,r.parameters?.retry_after||1)}
      console.warn(method,r.error_code,String(r.description||'').replaceAll(db.env.BOT_TOKEN||'\0','***').replace(/\d+:[\w-]{12,}/g,'***').slice(0,160))
      if(method==='answerCallbackQuery'||method==='forwardMessage'&&r.error_code===400){j.calls[slot]=false;db.persist(j);return false}
-     throw {permanent:r.error_code<500,code:r.error_code}
+     throw {permanent:r.error_code<500,code:r.error_code,text:String(r.description||'')}
    }
    if(!read){
      j.calls[slot]=r.result?.message_id?{message_id:r.result.message_id}:r.result??true
@@ -169,6 +172,7 @@ export async function execute(db,j){
  if(priv&&(j.draft||cmd.cmd==='draft'||m.data?.startsWith('p:')))return posts(ctx)
  if(j.vision||cmd.cmd==='stickerRule')return sticker(ctx)
  if(j.sanction)return sanction(ctx)
+ if(j.debt)return collect(ctx)
  if(j.type==='fight')return fight(ctx)
  if(cmd.cmd==='top'){
    if(!enabled(cfg,'top'))return hint(ctx,tr('Топ выключен. Включить можно в меню.','Топ вимкнено. Увімкни в меню.','Top is off. Enable it in the menu.'))
@@ -229,7 +233,7 @@ export async function execute(db,j){
      if(!j.reportOnly)for(const entry of j.batch){
        if(policy.policy?.except?.includes(entry.target)||rank(db,c,entry.target)>0)continue
        const a=await member(c,entry.target)
-       if(present(a)&&!a.user?.is_bot)eligible.push({...entry,name:entry.name||a.user?.first_name})
+       if((present(a)||away(a))&&!a.user?.is_bot)eligible.push({...entry,name:entry.name||a.user?.first_name})
      }
      if(!eligible.length||!working(db.cfg(c)))return
      j.evidence??=eligible.map(x=>x.id).sort((a,b)=>a-b)
@@ -245,13 +249,15 @@ export async function execute(db,j){
    if(channel){
      if(!['delete','ban'].includes(op)||target===c||(await call('getChat',{chat_id:c})).linked_chat_id===target)return
    }else if(!j.applied){
-     const a=await member(c,target)
+     const a=await member(c,target).catch(e=>{if(e.code===400&&by)return {status:'left'};throw e})
      if(a.user?.is_bot||j.wave&&op==='mute'&&a.status==='restricted')return
      task.name||=(m.from?.id===target&&m.from.first_name)||a.user?.first_name
      if(['creator','administrator'].includes(a.status))return by?send(tr('Он админ Telegram, сначала сними там','Спершу зніми права адміна Telegram','Remove their Telegram admin rights first')):undefined
      if(op==='ban'?!['member','restricted','left'].includes(a.status):
-        op==='unban'?!['member','kicked','left'].includes(a.status):op==='unmute'?!['member','restricted'].includes(a.status):
-        op!=='warns'&&!present(a))return
+        op==='unban'?!['member','kicked','left'].includes(a.status):op==='unmute'?!present(a)&&!away(a):
+        op!=='warns'&&!present(a)&&(!away(a)||j.inactive||op==='kick'))
+       return manual&&['mute','warn','kick'].includes(op)?hint(ctx,a.status==='kicked'?tr('Он уже забанен.','Він уже забанений.','Already banned.'):tr('Он уже вышел из чата. Чтобы не вернулся, напиши «Бан» и причину.','Він уже вийшов із чату. Щоб не повернувся, напиши «Бан» і причину.','They already left. Use “Ban” to keep them out.')):undefined
+     j.away=!present(a)
    }
    if(op==='warns')return send(listText(db,c,target,tr))
    if(op==='mute'&&!task.forever&&(!Number.isInteger(seconds)||seconds<60||seconds>31536000))return
@@ -283,8 +289,13 @@ export async function execute(db,j){
        const permissions=allowed?(await call('getChat',{chat_id:c})).permissions||{can_send_messages:true}:{can_send_messages:false}
        j.until??=now()+seconds
        if(!allowed&&!task.forever&&j.until-now()<40&&!Object.keys(j.calls).some(k=>k.includes('restrictChatMember')))return
-       await call('restrictChatMember',{...p,permissions,until_date:allowed||task.forever?0:j.until})
+       // Вышедшего Telegram может не дать замутить. Тогда мут встанет, когда он вернётся. Нет прав у самой Ириски — это другая ошибка.
+       try{await call('restrictChatMember',{...p,permissions,until_date:allowed||task.forever?0:j.until})}
+       catch(e){if(!j.away||!e.permanent||/right|admin/i.test(e.text))throw e}
+       if(!allowed){if(j.away)owe(db,c,target,{until:j.until,forever:task.forever,name:task.name});else settle(db,c,target)}
+       if(allowed)settle(db,c,target)
      }else if(op==='ban'){
+       settle(db,c,target)
        if(channel)await call('banChatSenderChat',{chat_id:c,sender_chat_id:target})
        else{await call('banChatMember',p);rememberWriter(db,c,{id:target},true)}
      }else if(op==='kick'||op==='unban')await call('unbanChatMember',{...p,only_if_banned:op==='unban'})
@@ -322,7 +333,7 @@ export async function execute(db,j){
      if(task.op==='warn'&&!j.warning.third)await warningCard(ctx,task,info.text)
      else await send('',linked(info.text+(third?', '+muteEnd(j,tr):'')),c)
    }else if(notify&&task.alert?.mode!=='quiet'){
-     await send('',{...linked(sanctionText({...task,reason:task.publicReason||task.reason},ctx)),...(thread?{message_thread_id:thread}:{})},c)
+     await send('',{...linked(sanctionText({...task,reason:task.publicReason||task.reason},ctx)+(j.away&&op==='mute'?tr('\nВышел из чата, но мут его дождётся.','\nВийшов із чату, але мут його дочекається.','\nLeft the chat, but the mute will be waiting.'):'')),...(thread?{message_thread_id:thread}:{})},c)
    }
    if(!undo&&(manual||op==='delete'||op==='mute'||channel))await remove(c,series||[id])
    await journal(ctx,c,async d=>{
@@ -351,7 +362,7 @@ export async function execute(db,j){
    if(channel&&(await call('getChat',{chat_id:chat})).linked_chat_id===uid)return
    if(target&&!channel&&!j.started){
      const a=await member(chat,uid)
-     if(!present(a)||a.user?.is_bot)return
+     if(!present(a)&&!away(a)||a.user?.is_bot)return
    }
    let [op,len]=action.split(' ')
    if(channel&&['warn','kick','mute'].includes(op))op='delete'
