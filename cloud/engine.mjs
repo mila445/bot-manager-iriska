@@ -423,7 +423,7 @@ export class Engine {
    const type=action.pair?'fight':heard&&!hit?'talk':enabled(cfg,'ai')&&(cfg.ai&&(hit||suspect(t)||w.fresh[uid])||cfg.abuse&&screen(m))?'mod':null
    const hidden=parse(linked?.text||'',this.env.BOT_USERNAME)?.adult
    const data=type&&context(history,hidden?{...m,reply_to_message:null}:m,ts,cfg,type==='talk')
-   if(type==='talk'){delete data.examples;if(rank(this,chat,uid,cfg)===6)data.boss=action.boss=true;action.replied=replied;if(data.reply&&String(linked?.from?.id)===String(this.env.BOT_ID))data.reply.author='Iriska (you)';Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
+   if(type==='talk'){delete data.examples;if(chat<0&&(m.chat.title||cfg.title))data.chatName=String(m.chat.title||cfg.title).slice(0,100);if(rank(this,chat,uid,cfg)===6)data.boss=action.boss=true;action.replied=replied;if(data.reply&&String(linked?.from?.id)===String(this.env.BOT_ID))data.reply.author='Iriska (you)';Object.assign(data,tone(this,chat,cfg),{creator:creator(this,uid),dialog:dialog(this,chat,uid)},creator(this,uid)?affection(this,chat,uid,cfg,cfg.lang||this.get('lang:'+uid)||'ru',data.current.text):{});action.asked=data.current.text.slice(0,200)}
    if(!named&&t&&linked&&String(linked.from?.id)===String(this.env.BOT_ID)){
      reacted(this,chat,linked.message_id,t)
      if(!hit&&active&&uid&&!m.from.is_bot&&justLaugh(t)&&spoke(this,chat,linked.message_id)&&permitted(this,chat,uid,{cmd:'ask'},cfg)&&this.limit(w,'heart',20)){
